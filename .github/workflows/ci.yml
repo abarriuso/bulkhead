@@ -245,6 +245,63 @@ jobs:
           docker rm -f $prueba
           docker volume rm bulkhead-prueba_workspace bulkhead-prueba_home
           docker exec -u node $general test -e /home/node/marca
+      - name: Copias de seguridad fuera del alcance del agente
+        run: |
+          c=bulkhead-workspace-1
+          docker exec -u node $c sh -c 'mkdir -p /workspace/doc && echo importante > /workspace/doc/datos.txt && chmod 600 /workspace/doc/datos.txt'
+          docker exec -u root $c copias crear | tee copia.txt
+          grep -q 'copia creada' copia.txt
+          # Sin cambios no se repite.
+          docker exec -u root $c copias crear | grep -q 'sin cambios'
+          # El agente no puede ver, borrar ni crear copias.
+          ! docker exec -u node $c ls /copias || exit 1
+          ! docker exec -u node $c touch /copias/x || exit 1
+          ! docker exec -u node $c copias crear || exit 1
+          docker exec -u node $c sh -c 'rm -rf /copias/* 2>/dev/null; true'
+          docker exec -u root $c copias listar | grep -q '_sesion|'
+          # El agente lo borra todo; se restaura la copia.
+          docker exec -u node $c sh -c 'rm -rf /workspace/doc'
+          nombre=$(docker exec -u root $c copias listar | head -1 | cut -d'|' -f1)
+          docker exec -u root $c copias restaurar "$nombre"
+          test "$(docker exec -u node $c cat /workspace/doc/datos.txt)" = importante
+          # Antes de restaurar se guardó el estado anterior, y los nombres raros se rechazan.
+          docker exec -u root $c copias listar | grep -q antes-de-restaurar
+          ! docker exec -u root $c copias restaurar '../../etc/x' || exit 1
+      - name: Solo Claude con red estricta
+        run: |
+          PROYECTO=estricto FIREWALL_RED=estricta FIREWALL_VSCODE=0 LOCAL_URL=off \
+            PUERTO_3000=3002 PUERTO_5173=5175 PUERTO_8080=8082 \
+            docker compose -p bulkhead-estricto up -d --wait workspace
+          e=bulkhead-estricto-workspace-1
+          docker logs $e | grep -q 'red estricta'
+          docker logs $e | grep -q 'modelo local desactivado'
+          docker exec -u node $e curl -s --max-time 10 -o /dev/null https://api.anthropic.com
+          for web in https://github.com https://registry.npmjs.org https://pypi.org https://marketplace.visualstudio.com; do
+            ! docker exec -u node $e curl -sf --max-time 5 -o /dev/null "$web" || { echo "llega a $web"; exit 1; }
+          done
+          # Ningún puerto del PC: ni el del modelo local.
+          ! docker exec -u node $e timeout 3 bash -c '</dev/tcp/host.docker.internal/1234' || exit 1
+          docker exec -u node $e ia --estado | grep -q '^desactivado|'
+          ! docker exec -u node $e ia github || exit 1
+          docker rm -f $e
+      - name: Carpetas compartidas
+        run: |
+          mkdir -p /tmp/rw /tmp/ro
+          echo original > /tmp/ro/doc.txt
+          chmod -R a+rwX /tmp/rw /tmp/ro
+          PROYECTO=carpetas CARPETA=/tmp/rw ENTRADA=/tmp/ro \
+            PUERTO_3000=3003 PUERTO_5173=5176 PUERTO_8080=8083 \
+            docker compose -p bulkhead-carpetas up -d --wait workspace
+          k=bulkhead-carpetas-workspace-1
+          # Lectura y escritura en /workspace; git la acepta aunque no sea de node.
+          docker exec -u node -w /workspace $k sh -c 'echo hola > nuevo.txt && git init -q && git status --short'
+          test "$(cat /tmp/rw/nuevo.txt)" = hola
+          # Solo lectura en /entrada: se lee, pero no se cambia ni se borra.
+          test "$(docker exec -u node $k cat /entrada/doc.txt)" = original
+          ! docker exec -u node $k sh -c 'echo cambiado > /entrada/doc.txt' || exit 1
+          ! docker exec -u node $k rm -f /entrada/doc.txt || exit 1
+          test "$(cat /tmp/ro/doc.txt)" = original
+          docker rm -f $k
       - name: Open WebUI arranca y no alcanza los proyectos
         run: |
           docker compose --profile openwebui up -d --wait openwebui
@@ -290,5 +347,5 @@ jobs:
       - name: Parar
         if: always()
         run: |
-          docker rm -f bulkhead-prueba-workspace-1 || true
+          docker rm -f bulkhead-prueba-workspace-1 bulkhead-estricto-workspace-1 bulkhead-carpetas-workspace-1 || true
           docker compose --profile openwebui down -v

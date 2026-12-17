@@ -20,18 +20,37 @@ if [ "${FIREWALL:-on}" = "off" ]; then LIBRE=si; fi
 # Sin telemetría (statsig, sentry): Claude Code no la envía con
 # CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC y cada destino abierto es una vía de salida.
 # Un punto delante permite también los subdominios.
-DOMAINS=(
+ANTHROPIC=(
   api.anthropic.com console.anthropic.com
   claude.ai claude.com platform.claude.com
+)
+DESARROLLO=(
   registry.npmjs.org pypi.org files.pythonhosted.org
   github.com api.github.com codeload.github.com uploads.github.com .githubusercontent.com
+)
+VSCODE=(
   update.code.visualstudio.com vscode.download.prss.microsoft.com marketplace.visualstudio.com
   .gallerycdn.vsassets.io .vscode-cdn.net
 )
+# Red estricta: solo Anthropic (y VS Code si se usa). Sin GitHub, npm ni PyPI no queda
+# ningún sitio al que el agente pueda subir datos salvo el propio Claude.
+RED="${FIREWALL_RED:-normal}"
+if [ "$RED" = estricta ]; then
+  DOMAINS=("${ANTHROPIC[@]}")
+  if [ "${FIREWALL_VSCODE:-0}" = 1 ]; then DOMAINS+=("${VSCODE[@]}"); fi
+else
+  RED=normal
+  DOMAINS=("${ANTHROPIC[@]}" "${DESARROLLO[@]}" "${VSCODE[@]}")
+fi
 # Fastly atiende cualquier web suya aunque la conexión se abra con el nombre de un
 # dominio permitido (basta otra cabecera Host). En estos el proxy descifra la conexión
 # para comprobar también la cabecera. El resto (Cloudflare, GitHub, Azure) la rechaza.
-INSPECCIONAR=(pypi.org files.pythonhosted.org vscode.download.prss.microsoft.com)
+INSPECCIONAR=()
+for d in pypi.org files.pythonhosted.org vscode.download.prss.microsoft.com; do
+  if printf '%s\n' "${DOMAINS[@]}" | grep -qxF "$d"; then INSPECCIONAR+=("$d"); fi
+done
+# Squid no admite una lista vacía: un nombre que no existe (.invalid está reservado).
+if [ ${#INSPECCIONAR[@]} -eq 0 ]; then INSPECCIONAR=(nada.invalid); fi
 
 ALLOW="${FIREWALL_ALLOW:-}"
 read -ra EXTRA <<< "${ALLOW//,/ }"
@@ -61,6 +80,11 @@ resolver_modelo() {
   local url="${LOCAL_URL:-http://host.docker.internal:1234}" dir hosts
   hosts=$(grep -v '# bulkhead$' /etc/hosts || true)
   printf '%s\n' "$hosts" > /etc/hosts
+  # Sin modelo local (solo Claude): ningún puerto del PC queda abierto.
+  if [ "$url" = off ]; then
+    echo "[firewall] modelo local desactivado: sin acceso al PC"
+    return
+  fi
   dir="${url#*://}"; dir="${dir%%/*}"
   if [[ $dir == \[* ]]; then
     echo "[firewall] aviso: el modelo local por IPv6 no está soportado ($url)"
@@ -298,6 +322,11 @@ if [ "$dns_antes" = si ] && ! getent hosts api.anthropic.com >/dev/null; then
   echo "[firewall]   → Si has puesto un DNS en Docker Desktop (Settings → Docker Engine, \"dns\"), prueba a quitarlo"
   exit 1
 fi
+if [ "$RED" = estricta ] && como_node curl -sf -x http://127.0.0.1:3128 --max-time 5 -o /dev/null https://github.com; then
+  echo "[firewall] ERROR: con la red estricta el proxy deja pasar GitHub"
+  exit 1
+fi
+echo "[firewall] red $RED: $(printf '%s ' "${DOMAINS[@]}")"
 if ! como_node curl -s -x http://127.0.0.1:3128 --max-time 10 -o /dev/null https://api.anthropic.com; then
   echo "[firewall] aviso: api.anthropic.com no responde"
 fi

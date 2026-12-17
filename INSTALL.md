@@ -63,13 +63,20 @@ The launcher's menus are in Spanish; each step below gives the key to press and 
 1. Open the extracted folder.
 2. **Double-click `iniciar.cmd`.**
 3. If *"Windows protected your PC"* appears: **More info** → **Run anyway**.
-4. Wait for the menu to appear. The first time, it downloads the environment (about 1 GB) and takes a few minutes.
+4. **Choose what you'll use** (*¿Qué vas a usar?*): type a number to tick or untick it, Enter to continue. With only *Claude Code* ticked, the projects can't connect to anything on your PC. **R** switches the internet access (*Salida a internet*): **strict** (the default) only reaches Anthropic, so your data can only go to Claude; **normal** also reaches GitHub, npm and PyPI, which you need to clone repositories or install dependencies.
+5. A checklist (*Lo que necesitas*) shows everything your choice needs: Docker, WSL, the isolated environment and, for local AI, LM Studio or Ollama and a model. Red items have a numbered action next to them (install, open, download): press the number. The list checks itself every few seconds until everything is green; then press Enter. You can change your choice later with **R** on the main menu.
 
 ### Step 4. Create your first project
 
 1. In the menu, type **N** (*Nuevo proyecto*, new project) and press Enter.
 2. Type a short name, for example `test`.
 3. Press Enter to start an empty project (or paste the address of a GitHub repository).
+4. Choose where its files live (*¿Dónde guardar los archivos?*):
+   - **1, inside Docker** (recommended): nothing on your PC is within the agent's reach.
+   - **2, a Windows folder, read-only**: the agent reads it at `/entrada` but can't change or delete anything in it; its own work stays inside Docker.
+   - **3, a shared Windows folder**: the agent reads and writes it. The least isolated: don't run what the agent leaves there, and don't use Windows git or VS Code on it (git hooks and VS Code tasks would run on your PC unprotected).
+
+   Drive roots, your whole user folder, system folders, the bulkhead folder and another project's folder are refused.
 
 Each project has its own container, with its files kept apart from the others.
 

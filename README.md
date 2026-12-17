@@ -65,7 +65,7 @@ To free up your PC and work from any device.
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
 2. Download this repository (*Code → Download ZIP*) and unzip it.
-3. Double-click `iniciar.cmd` → **N** (new project) → **1** (Claude Code).
+3. Double-click `iniciar.cmd`, tick what you'll use (for example only Claude Code), wait for the checklist to turn green, then **N** (new project) → **1** (Claude Code).
 
 Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
@@ -105,8 +105,8 @@ Planned design for the server version. It isn't released yet.
 | The environment starting without the firewall | Yes | If it isn't applied, the container doesn't start |
 | The agent getting administrator rights | Yes | It runs as an unprivileged user and can't escalate |
 | A repository changing the agents' rules | Mostly | Claude Code and OpenCode ship with policies the repository can't change: no permissions, hooks or plugins. It can still give the agent instructions in its `CLAUDE.md`. See the [manual](MANUAL.md#10-security) |
-| The agent breaking its own project | No | It can write to `/workspace`. Use git and push often |
-| Data leaving through an allowed destination | No | If someone tricks the agent, for example with instructions hidden in a file or a web page, it could send data to GitHub or Anthropic |
+| The agent breaking its own project | Mostly | Before each session `iniciar.cmd` takes a copy of the project into a volume the agent can't read or delete (option 9 restores it). Dependencies (`node_modules`, `.venv`) aren't copied |
+| Data leaving through an allowed destination | Mostly | With the **strict** network (the default) the only destination is Anthropic, which already gets your prompts and code. With the **normal** network, an agent tricked by instructions hidden in a file or a web page could send data to GitHub or npm |
 | The agent stealing your credentials | Mostly | It never sees the API key: the proxy adds it. But it can use the key while it's configured, and use the project's GitHub token, which only gives access to the repositories you choose |
 | A serious bug in Docker or the kernel | No | A container shares the system's kernel: it isolates less than a virtual machine |
 | LM Studio, llama.cpp and Open WebUI | No | They don't go through the projects' firewall |

@@ -206,7 +206,9 @@ The `.env` file in the repository folder. It applies to every project:
 
 | Variable | Description |
 |---|---|
-| `LOCAL_URL` | The local model's server. `iniciar.cmd` sets LM Studio's or llama.cpp's, unless you write another one (see [Ollama or another server](#ollama-or-another-server)). It's the only port of the PC the projects can reach |
+| `USOS` | What you use: `claude`, `local`, `chat`, `vscode`, comma-separated. `iniciar.cmd` writes it from the *¿Qué vas a usar?* screen (`iniciar.cmd -Elegir` or **R** to change it) |
+| `SERVIDOR_LOCAL` | `lmstudio`, `ollama` or `llamacpp`. `iniciar.cmd -LlamaCpp` still works and picks `llamacpp` |
+| `LOCAL_URL` | The local model's server. `iniciar.cmd` sets it from `SERVIDOR_LOCAL`, unless you write another one (see [Ollama or another server](#ollama-or-another-server)). It's the only port of the PC the projects can reach. `off` (set when you only use Claude): the projects can't reach any port of the PC |
 | `LOCAL_MODEL` | The local model to use. Empty = the first one available |
 | `LLAMACPP_HF_REPO` | GGUF model from Hugging Face (`user/repo:quantization`) |
 | `LLAMACPP_CTX` | Context size (32768 recommended) |
@@ -215,6 +217,8 @@ The `.env` file in the repository folder. It applies to every project:
 | `GIT_USER_NAME`, `GIT_USER_EMAIL` | Git identity inside the projects |
 | `FIREWALL` | `on` (default) or `off` |
 | `FIREWALL_ALLOW` | Extra allowed domains, separated by commas (`*.example.com` for its subdomains). An IP or a range is allowed directly, without going through the proxy |
+| `FIREWALL_RED` | `estricta` (default): the projects only reach Anthropic. `normal`: also GitHub, npm, PyPI and VS Code. Chosen on the *¿Qué vas a usar?* screen (**R**) |
+| `FIREWALL_VSCODE` | `1` lets VS Code download its server and extensions with the strict network. `iniciar.cmd` sets it when you tick VS Code |
 | `WORKSPACE_MEMORY` | Maximum memory for each project (default `4g`) |
 | `WORKSPACE_CPUS` | Maximum cores for each project (default `2`) |
 | `IMAGEN` | The environment image. By default, the version published by this repository that matches this copy |
