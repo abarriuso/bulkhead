@@ -52,19 +52,19 @@ The launcher's menus are in Spanish; each step below gives the key to press and 
 5. If it asks to install or update **WSL**, click the button that appears and restart if asked.
 6. Wait until **Engine running** shows in green at the bottom left.
 
-### Step 2. Download bulkhead
+### Step 2. Install bulkhead
 
-1. Go to https://github.com/abarriuso/bulkhead
-2. Green **Code** button → **Download ZIP**.
-3. Right-click the downloaded ZIP → **Extract All** → **Extract**.
+1. Go to https://github.com/abarriuso/bulkhead/releases/latest and download **bulkhead-setup.exe**.
+2. Open it. If *"Windows protected your PC"* appears: **More info** → **Run anyway** (the installer isn't signed with a paid certificate).
+3. Click **Next** until it finishes. It doesn't ask for administrator rights: it installs only for your user, with a **bulkhead** shortcut in the Start menu and, if you want, on the desktop.
+
+To uninstall it: *Settings → Apps → Installed apps → bulkhead → Uninstall*. Your projects live in Docker and aren't deleted.
 
 ### Step 3. Start it
 
-1. Open the extracted folder.
-2. **Double-click `iniciar.cmd`.**
-3. If *"Windows protected your PC"* appears: **More info** → **Run anyway**.
-4. **Choose what you'll use** (*¿Qué vas a usar?*): type a number to tick or untick it, Enter to continue. With only *Claude Code* ticked, the projects can't connect to anything on your PC. **R** switches the internet access (*Salida a internet*): **strict** (the default) only reaches Anthropic, so your data can only go to Claude; **normal** also reaches GitHub, npm and PyPI, which you need to clone repositories or install dependencies.
-5. A checklist (*Lo que necesitas*) shows everything your choice needs: Docker, WSL, the isolated environment and, for local AI, LM Studio or Ollama and a model. Red items have a numbered action next to them (install, open, download): press the number. The list checks itself every few seconds until everything is green; then press Enter. You can change your choice later with **R** on the main menu.
+1. Open **bulkhead** from the Start menu or the desktop (the installer offers to open it at the end).
+2. **Choose what you'll use** (*¿Qué vas a usar?*): type a number to tick or untick it, Enter to continue. With only *Claude Code* ticked, the projects can't connect to anything on your PC. **R** switches the internet access (*Salida a internet*): **strict** (the default) only reaches Anthropic, so your data can only go to Claude; **normal** also reaches GitHub, npm and PyPI, which you need to clone repositories or install dependencies.
+3. A checklist (*Lo que necesitas*) shows everything your choice needs: Docker, WSL, the isolated environment and, for local AI, LM Studio or Ollama and a model. Red items have a numbered action next to them (install, open, download): press the number. The list checks itself every few seconds until everything is green; then press Enter. You can change your choice later with **R** on the main menu.
 
 ### Step 4. Create your first project
 
@@ -93,11 +93,15 @@ Each project has its own session: in each new project, Claude Code asks you to s
 ### The next times
 
 1. Open **Docker Desktop** and wait for *Engine running*.
-2. **Double-click `iniciar.cmd`** and choose the project by its number.
+2. Open **bulkhead** from the Start menu and choose the project by its number.
 
 To learn how to work with the agents: [Working with agents](AGENTS-GUIDE.md).
 
 ## Advanced installation
+
+### Without the installer
+
+Download the repository (*Code → Download ZIP*), extract it and double-click `iniciar.cmd`. It works the same; the installer only adds the shortcuts and the uninstaller.
 
 ### Install with commands
 

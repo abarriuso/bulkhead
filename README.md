@@ -64,8 +64,8 @@ To free up your PC and work from any device.
 ## Get started
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
-2. Download this repository (*Code → Download ZIP*) and unzip it.
-3. Double-click `iniciar.cmd`, tick what you'll use (for example only Claude Code), wait for the checklist to turn green, then **N** (new project) → **1** (Claude Code).
+2. Download and open [bulkhead-setup.exe](https://github.com/abarriuso/bulkhead/releases/latest) (no administrator rights needed).
+3. Open **bulkhead** from the Start menu, tick what you'll use (for example only Claude Code), wait for the checklist to turn green, then **N** (new project) → **1** (Claude Code).
 
 Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 

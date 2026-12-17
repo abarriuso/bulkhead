@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -s bash scripts/ia scripts/entrypoint.sh scripts/firewall.sh
+        run: shellcheck -s bash scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias
       - name: hadolint
         run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold error - < Dockerfile
       - name: PSScriptAnalyzer
@@ -65,6 +65,71 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\iniciar.ps1", [ref]$tok, [ref]$err)
           $err | ForEach-Object { $_.ToString() }
           if ($err) { exit 1 }
+
+  # Instalador de Windows (Inno Setup): se compila, se prueba instalando y desinstalando
+  # sin ventanas, y en main se publica en Releases para descargarlo desde el README.
+  instalador:
+    runs-on: windows-latest
+    needs: windows-powershell
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Inno Setup
+        shell: powershell
+        run: |
+          function Buscar { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          $iscc = Buscar
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Buscar }
+          if (-not $iscc) { throw "No se encuentra ISCC.exe" }
+          $iscc.FullName
+          "ISCC=$($iscc.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Compilar el instalador
+        shell: powershell
+        run: |
+          $v = (Select-String -Path Dockerfile -Pattern 'LABEL bulkhead.version="(.*)"').Matches[0].Groups[1].Value
+          "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & $env:ISCC "/DVersion=$v" instalador\bulkhead.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Instalar y desinstalar sin ventanas
+        shell: powershell
+        run: |
+          $p = Start-Process dist\bulkhead-setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=escritorio" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "El instalador terminó con $($p.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA "Programs\bulkhead"
+          foreach ($f in "iniciar.cmd", "iniciar.ps1", "docker-compose.yml", "Dockerfile", ".env.example", "scripts\copias", "plantillas\ENTORNO.md", "bulkhead.ico") {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "No se ha instalado $f" }
+          }
+          $inicio = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\bulkhead.lnk"
+          if (-not (Test-Path $inicio)) { throw "Falta el acceso directo del menú Inicio" }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "bulkhead.lnk"))) { throw "Falta el acceso directo del escritorio" }
+          # Lo que crea el lanzador (configuración y proyectos) sobrevive a la desinstalación.
+          Set-Content (Join-Path $app ".env") "USOS=claude"
+          $p = Start-Process (Join-Path $app "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $app "iniciar.ps1")) { throw "La desinstalación no ha quitado los archivos" }
+          if (Test-Path $inicio) { throw "La desinstalación no ha quitado el acceso directo" }
+          if (-not (Test-Path (Join-Path $app ".env"))) { throw "La desinstalación ha borrado la configuración" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bulkhead-setup
+          path: dist/bulkhead-setup.exe
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist\bulkhead-setup.exe --clobber
+          } else {
+            gh release create $tag dist\bulkhead-setup.exe --target $env:GITHUB_SHA --title "bulkhead $env:VERSION" --notes "Descarga **bulkhead-setup.exe**, ábrelo y sigue los pasos. Antes necesitas Docker Desktop: el propio bulkhead te dice qué falta y te ayuda a instalarlo."
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
   build-and-test:
     runs-on: ubuntu-latest
