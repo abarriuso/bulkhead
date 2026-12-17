@@ -110,7 +110,7 @@ leer_env() {
 fijar_env() {
   local k=$1 v=$2 tmp
   touch "$ENVF"
-  if grep -q "^[[:space:]]*$k[[:space:]]*=" "$ENVF"; then
+  if grep -q "^[[:space:]]*${k}[[:space:]]*=" "$ENVF"; then
     tmp=$(mktemp)
     K="$k" V="$v" awk '{ if ($0 ~ "^[[:space:]]*" ENVIRON["K"] "[[:space:]]*=") print ENVIRON["K"] "=" ENVIRON["V"]; else print }' "$ENVF" >"$tmp"
     cat "$tmp" >"$ENVF"
@@ -144,7 +144,7 @@ usa_modelo() { usa local || usa chat; }
 red_estricta() { [ "$RED" = estricta ]; }
 
 cargar_usos() {
-  local u lista=()
+  local u lista=() partes=()
   IFS=',' read -ra partes <<<"$(leer_env USOS)"
   for u in "${partes[@]}"; do
     u=$(tr -d '[:space:]' <<<"$u" | tr '[:upper:]' '[:lower:]')
@@ -530,12 +530,12 @@ requisitos() {
 
 ACCIONES=()
 dibujar_requisitos() {
-  local listo=$1 i n=0 marca color u lista=""
+  local listo=$1 i n=0 marca color u partes=() texto=""
   banner
   seccion "LO QUE VAS A USAR"
   IFS=',' read -ra partes <<<"$USOS"
-  for u in "${partes[@]}"; do lista="${lista:+$lista  ·  }${TITULO[$u]}"; done
-  printf '     %s' "$lista"
+  for u in "${partes[@]}"; do texto="${texto:+$texto  ·  }${TITULO[$u]}"; done
+  printf '     %s' "$texto"
   if usa_modelo; then printf '   %s(%s)%s' "$GRIS" "${NOMBRE_SERVIDOR[$SERVIDOR]}" "$NORMAL"; fi
   echo
   if red_estricta; then printf '     %sInternet: estricta, solo Anthropic%s\n' "$GRIS" "$NORMAL"
