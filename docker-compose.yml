@@ -5,12 +5,13 @@
 # modelos y la red, para que llama.cpp sea accesible desde todos. El cortafuegos impide
 # que un proyecto se conecte a otro. La imagen va por versión (la etiqueta del
 # Dockerfile), no por "latest": una imagen nueva no entra sin cambiar este archivo.
+# Con LOCAL_URL=off (solo Claude) los proyectos no pueden conectarse a nada del PC.
 # iniciar.ps1 lo gestiona; "docker compose up" sin más arranca el proyecto "general".
 name: bulkhead
 
 services:
   workspace:
-    image: ${IMAGEN:-ghcr.io/abarriuso/bulkhead:8}
+    image: ${IMAGEN:-ghcr.io/abarriuso/bulkhead:9}
     build: .
     restart: unless-stopped
     # Solo estas variables de .env entran al contenedor. ANTHROPIC_API_KEY no: llega
@@ -25,6 +26,10 @@ services:
       GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
       FIREWALL: ${FIREWALL:-on}
       FIREWALL_ALLOW: ${FIREWALL_ALLOW:-}
+      # estricta: solo Anthropic (y VS Code con FIREWALL_VSCODE=1). normal: también
+      # GitHub, npm, PyPI y VS Code.
+      FIREWALL_RED: ${FIREWALL_RED:-normal}
+      FIREWALL_VSCODE: ${FIREWALL_VSCODE:-1}
     # Compose avisa de que "mode" no se admite fuera de Swarm, pero con secretos de
     # tipo environment lo aplica; entrypoint.sh lo comprueba igualmente.
     secrets:
@@ -46,7 +51,16 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - home:/home/node
-      - workspace:/workspace
+      # El volumen del proyecto o, si se eligió, una carpeta de Windows. iniciar.ps1
+      # comprueba antes que no sea una raíz, la carpeta personal, una del sistema, la de
+      # bulkhead ni la de otro proyecto.
+      - ${CARPETA:-workspace}:/workspace
+      # Carpeta de Windows en solo lectura (opcional): el agente lee esos archivos pero no
+      # puede cambiarlos ni borrarlos. Sin ella, un volumen vacío.
+      - ${ENTRADA:-entrada}:/entrada:ro
+      # Copias de seguridad del proyecto (scripts/copias). Es de root con permisos 0700:
+      # el agente no puede leerlas ni borrarlas.
+      - copias:/copias
     ports:
       - "127.0.0.1:${PUERTO_3000:-3000}:3000"
       - "127.0.0.1:${PUERTO_5173:-5173}:5173"
@@ -125,6 +139,8 @@ networks:
 volumes:
   home:
   workspace:
+  entrada:
+  copias:
   models:
     name: bulkhead_models
   openwebui:

@@ -32,7 +32,7 @@ To use it on your own PC.
 
 **Limitations**
 
-- The launcher is Windows-only. On Linux it works without it; macOS is untested
+- Windows has an installer; Linux has `iniciar.sh`, the same menu in the terminal. macOS is untested
 - The local model server and Open WebUI are outside the firewall
 
 </td>
@@ -64,8 +64,10 @@ To free up your PC and work from any device.
 ## Get started
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
-2. Download this repository (*Code → Download ZIP*) and unzip it.
-3. Double-click `iniciar.cmd` → **N** (new project) → **1** (Claude Code).
+2. Download and open [bulkhead-setup.exe](https://github.com/abarriuso/bulkhead/releases/latest) (no administrator rights needed).
+3. Open **bulkhead** from the Start menu, tick what you'll use (for example only Claude Code), wait for the checklist to turn green, then **N** (new project) → **1** (Claude Code).
+
+On Linux: `git clone` this repository and run `./iniciar.sh` ([Linux](INSTALL.md#linux)).
 
 Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
@@ -105,16 +107,16 @@ Planned design for the server version. It isn't released yet.
 | The environment starting without the firewall | Yes | If it isn't applied, the container doesn't start |
 | The agent getting administrator rights | Yes | It runs as an unprivileged user and can't escalate |
 | A repository changing the agents' rules | Mostly | Claude Code and OpenCode ship with policies the repository can't change: no permissions, hooks or plugins. It can still give the agent instructions in its `CLAUDE.md`. See the [manual](MANUAL.md#10-security) |
-| The agent breaking its own project | No | It can write to `/workspace`. Use git and push often |
-| Data leaving through an allowed destination | No | If someone tricks the agent, for example with instructions hidden in a file or a web page, it could send data to GitHub or Anthropic |
+| The agent breaking its own project | Mostly | Before each session `iniciar.cmd` takes a copy of the project into a volume the agent can't read or delete (option 9 restores it). Dependencies (`node_modules`, `.venv`) aren't copied |
+| Data leaving through an allowed destination | Mostly | With the **strict** network (the default) the only destination is Anthropic, which already gets your prompts and code. With the **normal** network, an agent tricked by instructions hidden in a file or a web page could send data to GitHub or npm |
 | The agent stealing your credentials | Mostly | It never sees the API key: the proxy adds it. But it can use the key while it's configured, and use the project's GitHub token, which only gives access to the repositories you choose |
 | A serious bug in Docker or the kernel | No | A container shares the system's kernel: it isolates less than a virtual machine |
 | LM Studio, llama.cpp and Open WebUI | No | They don't go through the projects' firewall |
 
 ## Limitations
 
-- **Platform.** Built for Windows 10 and 11 with Docker Desktop. On Linux the environment works (CI tests it), but there is no launcher. macOS is untested.
-- **Language.** The launcher (`iniciar.cmd`) and the `ia` menu inside the projects are in Spanish. These docs quote their options as they appear on screen.
+- **Platform.** Built for Windows 10 and 11 with Docker Desktop, with an installer. On Linux, `iniciar.sh` gives the same menu, checklist and folder checks (CI tests it); with Docker Engine the containers share your kernel, so Docker Desktop for Linux, which adds a virtual machine, isolates more. macOS is untested.
+- **Language.** The launcher (`iniciar.cmd`, `iniciar.sh`) and the `ia` menu inside the projects are in Spanish. These docs quote their options as they appear on screen.
 - **Domain allowlist.** The proxy is only as safe as its list: on each allowed destination, anything that site accepts can be uploaded (npm takes packages from anyone). Programs that don't use the proxy have no internet access. And the proxy decrypts the connection to PyPI, with a certificate unique to each project, to check which page is requested.
 - **Unpinned versions.** Every build installs the latest Claude Code and OpenCode. A new version can break something, and a compromised package would get in without warning.
 - **Local models.** The ones that fit on a home GPU do much worse than Claude on long tasks, and the recommended ones change every few months.

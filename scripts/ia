@@ -25,7 +25,15 @@ server_hint() {
   esac
 }
 
+# LOCAL_URL=off: solo Claude. El cortafuegos no abre ningún puerto del PC.
+local_desactivado() {
+  [ "$LOCAL_URL" = off ] || return 1
+  echo "La IA local está desactivada: este equipo solo usa Claude y los proyectos no llegan a tu PC."
+  echo "  → Para activarla: en iniciar.cmd, opción R, luego E, y marca «IA local»."
+}
+
 need_local_model() {
+  if local_desactivado; then exit 1; fi
   if ! curl -sf --max-time 3 "$LOCAL_URL/v1/models" >/dev/null; then
     echo "Sin servidor de modelos en $LOCAL_URL"; server_hint; exit 1
   fi
@@ -98,6 +106,7 @@ opencode_local() {
 }
 
 modelos() {
+  if local_desactivado; then exit 1; fi
   if ! curl -sf --max-time 3 "$LOCAL_URL/v1/models" >/dev/null; then
     echo "Sin servidor de modelos en $LOCAL_URL"; server_hint; exit 1
   fi
@@ -106,6 +115,11 @@ modelos() {
 
 github() {
   local u r
+  if [ "${FIREWALL_RED:-normal}" = estricta ]; then
+    echo "Con la salida a internet estricta, los proyectos solo llegan a Anthropic: GitHub no está disponible."
+    echo "  → Para usarlo: en iniciar.cmd, opción R, luego E, y cambia «Salida a internet» a Normal."
+    return 1
+  fi
   u="$(gh_user)"
   if [ "${1:-}" != "--de-nuevo" ] && [ -n "$u" ] && gh auth status -h github.com >/dev/null 2>&1; then
     echo "Este proyecto ya está conectado a GitHub como $u."
@@ -190,6 +204,7 @@ pendiente() {
 
 estado_local() {
   local m
+  if [ "$LOCAL_URL" = off ]; then echo "desactivado"; return; fi
   if ! curl -sf --max-time 2 "$LOCAL_URL/v1/models" >/dev/null; then echo "sin servidor"; return; fi
   m="$(local_models)"
   m="${LOCAL_MODEL:-${m%%$'\n'*}}"
