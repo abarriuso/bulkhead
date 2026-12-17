@@ -32,7 +32,7 @@ To use it on your own PC.
 
 **Limitations**
 
-- The launcher is Windows-only. On Linux it works without it; macOS is untested
+- Windows has an installer; Linux has `iniciar.sh`, the same menu in the terminal. macOS is untested
 - The local model server and Open WebUI are outside the firewall
 
 </td>
@@ -66,6 +66,8 @@ To free up your PC and work from any device.
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
 2. Download and open [bulkhead-setup.exe](https://github.com/abarriuso/bulkhead/releases/latest) (no administrator rights needed).
 3. Open **bulkhead** from the Start menu, tick what you'll use (for example only Claude Code), wait for the checklist to turn green, then **N** (new project) → **1** (Claude Code).
+
+On Linux: `git clone` this repository and run `./iniciar.sh` ([Linux](INSTALL.md#linux)).
 
 Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
@@ -113,8 +115,8 @@ Planned design for the server version. It isn't released yet.
 
 ## Limitations
 
-- **Platform.** Built for Windows 10 and 11 with Docker Desktop. On Linux the environment works (CI tests it), but there is no launcher. macOS is untested.
-- **Language.** The launcher (`iniciar.cmd`) and the `ia` menu inside the projects are in Spanish. These docs quote their options as they appear on screen.
+- **Platform.** Built for Windows 10 and 11 with Docker Desktop, with an installer. On Linux, `iniciar.sh` gives the same menu, checklist and folder checks (CI tests it); with Docker Engine the containers share your kernel, so Docker Desktop for Linux, which adds a virtual machine, isolates more. macOS is untested.
+- **Language.** The launcher (`iniciar.cmd`, `iniciar.sh`) and the `ia` menu inside the projects are in Spanish. These docs quote their options as they appear on screen.
 - **Domain allowlist.** The proxy is only as safe as its list: on each allowed destination, anything that site accepts can be uploaded (npm takes packages from anyone). Programs that don't use the proxy have no internet access. And the proxy decrypts the connection to PyPI, with a certificate unique to each project, to check which page is requested.
 - **Unpinned versions.** Every build installs the latest Claude Code and OpenCode. A new version can break something, and a compromised package would get in without warning.
 - **Local models.** The ones that fit on a home GPU do much worse than Claude on long tasks, and the recommended ones change every few months.

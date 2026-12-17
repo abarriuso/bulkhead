@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -s bash scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias
+        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias
       - name: hadolint
         run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold error - < Dockerfile
       - name: PSScriptAnalyzer
@@ -34,13 +34,14 @@ jobs:
           $r = Invoke-ScriptAnalyzer -Path ./iniciar.ps1 -Severity Error
           $r | Format-Table
           if ($r) { exit 1 }
-      - name: Versión de la imagen igual en Dockerfile, iniciar.ps1 y docker-compose.yml
+      - name: Versión de la imagen igual en Dockerfile, iniciar.ps1, iniciar.sh y docker-compose.yml
         run: |
           d=$(sed -n 's/^LABEL bulkhead.version="\(.*\)"/\1/p' Dockerfile)
           p=$(sed -n 's/^\$VersionImagen = "\(.*\)"/\1/p' iniciar.ps1 | tr -d '\r')
           c=$(sed -n 's/.*ghcr.io\/abarriuso\/bulkhead:\([^}]*\)}.*/\1/p' docker-compose.yml)
-          echo "Dockerfile=$d iniciar.ps1=$p docker-compose.yml=$c"
-          test -n "$d" && test "$d" = "$p" && test "$d" = "$c"
+          s=$(sed -n 's/^VERSION_IMAGEN=\(.*\)/\1/p' iniciar.sh)
+          echo "Dockerfile=$d iniciar.ps1=$p iniciar.sh=$s docker-compose.yml=$c"
+          test -n "$d" && test "$d" = "$p" && test "$d" = "$c" && test "$d" = "$s"
       - name: Políticas de los agentes en JSON válido
         run: |
           jq empty plantillas/politica-claude.json
@@ -373,6 +374,22 @@ jobs:
           curl -sf --max-time 10 -o /dev/null http://127.0.0.1:3100/health
           test "$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' bulkhead-openwebui-1)" = "bulkhead_chat "
           ! docker compose exec -T openwebui curl -s --max-time 5 -o /dev/null http://bulkhead-workspace-1:8080 || exit 1
+      - name: Lanzador de Linux
+        run: |
+          # Con la imagen ya construida, solo Claude: todo en verde.
+          ./iniciar.sh --comprobar
+          grep -qx 'LOCAL_URL=off' .env
+          grep -qx 'FIREWALL_RED=estricta' .env
+          test "$(stat -c %a .env)" = 600
+          # Carpetas que no se pueden compartir, y una que sí.
+          for ruta in / /etc /usr/local/x "$HOME" "$HOME/.ssh" "$HOME/.config/autostart" "$PWD" "$PWD/sub" relativa; do
+            ! ./iniciar.sh --validar-carpeta "$ruta" || { echo "acepta $ruta"; exit 1; }
+          done
+          ln -s /etc "$HOME/enlace-etc"
+          ! ./iniciar.sh --validar-carpeta "$HOME/enlace-etc/x" || exit 1
+          ./iniciar.sh --validar-carpeta "$HOME/bulkhead/web"
+          # Que no cambie la configuración de los pasos siguientes.
+          rm -f .env "$HOME/enlace-etc"
       # Se publica exactamente la imagen que ha pasado las pruebas, para que
       # iniciar.cmd la descargue en vez de construirla.
       - name: Registros del proxy

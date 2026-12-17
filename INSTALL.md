@@ -2,7 +2,8 @@
 
 1. [Requirements](#requirements)
 2. [Simple installation](#simple-installation)
-3. [Advanced installation](#advanced-installation)
+3. [Linux](#linux)
+4. [Advanced installation](#advanced-installation)
 
 ## Requirements
 
@@ -96,6 +97,26 @@ Each project has its own session: in each new project, Claude Code asks you to s
 2. Open **bulkhead** from the Start menu and choose the project by its number.
 
 To learn how to work with the agents: [Working with agents](AGENTS-GUIDE.md).
+
+## Linux
+
+`iniciar.sh` is the Linux launcher: the same *¿Qué vas a usar?* screen, checklist, projects, shared folders and backups as on Windows, in the terminal.
+
+1. Install [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, or [Docker Desktop for Linux](https://docs.docker.com/desktop/setup/install/linux/). Docker Desktop runs the containers inside a virtual machine; with Docker Engine they share your system's kernel, which isolates less.
+2. Download the repository and start the launcher as your normal user, not with `sudo`:
+   ```bash
+   git clone https://github.com/abarriuso/bulkhead.git
+   cd bulkhead
+   ./iniciar.sh
+   ```
+3. Tick what you'll use and follow the checklist until everything is green. Steps that need `sudo` (adding you to the `docker` group, starting the service) show the full command and ask before running it. The `docker` group is equivalent to administrator rights: only give it to users you trust.
+
+Differences from Windows:
+
+- **Tools open in the same terminal.** When you close Claude Code or the terminal, you're back in the project menu.
+- **Local model.** **llama.cpp inside Docker** is recommended (`./iniciar.sh --llamacpp`, needs the NVIDIA driver and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)). Ollama and LM Studio only listen on `127.0.0.1` by default, which containers can't reach; the checklist explains how to open them, and doing so makes them visible on your network unless your firewall (ufw) blocks it.
+- **Shared folders.** The same rules as on Windows: the root, your whole home folder, system folders (`/etc`, `/usr`, `/var`…), configuration folders (`~/.ssh`, `~/.config`…), the bulkhead folder and another project's folder are refused, and the real path (with links resolved) is the one checked and mounted. The agent runs as user 1000: if your user has another id, it may not be able to write to a read-write shared folder.
+- `./iniciar.sh --comprobar` prints the checklist and exits with 0 when everything is ready; `./iniciar.sh --validar-carpeta PATH` tells you whether a folder can be shared.
 
 ## Advanced installation
 
