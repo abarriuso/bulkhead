@@ -5,7 +5,16 @@ AI on Windows without giving it access to the rest of your computer: **Claude Co
 > [!NOTE]
 > A personal project maintained by one person. It works and has automated tests, but nobody has audited it. Before using it with anything important, read [what it protects and what it doesn't](#what-it-protects-and-what-it-doesnt).
 
-[Installation](INSTALL.md) · [User manual](MANUAL.md) · [Working with agents](AGENTS-GUIDE.md) · [Limitations](#limitations)
+**[→ Install it](INSTALL.md)** · [Download ZIP](https://github.com/abarriuso/bulkhead/archive/refs/heads/main.zip) · [User manual](MANUAL.md) · [Working with agents](AGENTS-GUIDE.md) · [What it protects](#what-it-protects-and-what-it-doesnt) · [Limitations](#limitations)
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/img/menu-projects.png" alt="The launcher, in Spanish: a list of projects, which ones are running and at what address, and the options to create, delete, update or shut down"><br><b>Your projects</b>: one container each, with its own ports</td>
+    <td width="50%" valign="top"><img src="docs/img/menu-project.png" alt="The menu of a project, in Spanish: Claude Code, autonomous Claude Code, OpenCode with a local model, terminal, VS Code and GitHub"><br><b>Inside a project</b>: Claude Code, a local model, a terminal or VS Code</td>
+  </tr>
+</table>
+
+<sub>The launcher's menus (in Spanish), drawn by its own code with example projects.</sub>
 
 ## Versions
 
@@ -64,7 +73,7 @@ To free up your PC and work from any device.
 ## Get started
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
-2. Download this repository (*Code → Download ZIP*) and unzip it.
+2. [Download this repository](https://github.com/abarriuso/bulkhead/archive/refs/heads/main.zip) (ZIP) and unzip it.
 3. Double-click `iniciar.cmd` → **N** (new project) → **1** (Claude Code).
 
 Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
