@@ -14,7 +14,7 @@ AI on Windows without giving it access to the rest of your computer: **Claude Co
   </tr>
 </table>
 
-<sub>The launcher's menus (in Spanish), drawn by its own code with example projects.</sub>
+<sub>The launcher's menus (in Spanish), with three example projects in Docker.</sub>
 
 ## Versions
 
