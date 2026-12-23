@@ -36,7 +36,10 @@ aviso()   { printf '   %s !! %s  %s%s%s\n' "$F_AV" "$NORMAL" "$AMARILLO" "$*" "$
 fallo()   { printf '   %s NO %s  %s%s%s\n' "$F_NO" "$NORMAL" "$ROJO" "$*" "$NORMAL"; }
 nota()    { printf '         %s%s%s\n' "$GRIS" "$*" "$NORMAL"; }
 seccion() { printf '\n   %s%s%s\n' "$CIAN" "$*" "$NORMAL"; }
-opcion()  { printf '     %s%-2s%s %-24s%s%s%s\n' "$CIAN" "$1" "$NORMAL" "$2" "$GRIS" "${3:-}" "$NORMAL"; }
+# printf cuenta bytes, no letras: con tildes descuadraría las columnas.
+if [ "$(locale charmap 2>/dev/null)" != UTF-8 ]; then export LC_ALL=C.UTF-8; fi
+ancho()   { printf '%s%*s' "$1" $((${#1} < $2 ? $2 - ${#1} : 1)) ''; }
+opcion()  { printf '     %s%-2s%s %s%s%s%s\n' "$CIAN" "$1" "$NORMAL" "$(ancho "$2" 24)" "$GRIS" "${3:-}" "$NORMAL"; }
 
 banner() {
   clear 2>/dev/null || true
@@ -47,10 +50,13 @@ banner() {
   printf '  %s└──────────────────────────────────────────────────────────┘%s\n' "$CIAN" "$NORMAL"
 }
 
-# Lee una línea. El texto va a la salida de error para poder usarlo en $(...).
+# Lee una línea. El texto va a la salida de error para poder usarlo en $(...). Si se cierra
+# la entrada (Ctrl+D) hay que salir del programa, no solo de $(...): si no, el menú se
+# repetiría sin fin.
+trap 'exit 0' TERM
 leer() {
   local r
-  IFS= read -rp "   $1 " r || { echo >&2; exit 0; }
+  IFS= read -rp "   $1 " r || { echo >&2; kill -TERM $$; exit 0; }
   printf '%s' "$r"
 }
 
@@ -201,7 +207,7 @@ elegir_usos() {
     for i in "${!CLAVES[@]}"; do
       k=${CLAVES[$i]}
       if [[ ",$sel," == *",$k,"* ]]; then marca="${VERDE}[x]${NORMAL}"; else marca="${GRIS}[ ]${NORMAL}"; fi
-      printf '     %s%s%s  %s %-22s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$marca" "${TITULO[$k]}" "$GRIS" "${DESC[$k]}" "$NORMAL"
+      printf '     %s%s%s  %s %s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$marca" "$(ancho "${TITULO[$k]}" 22)" "$GRIS" "${DESC[$k]}" "$NORMAL"
     done
     con_modelo=0
     if [[ ",$sel," == *,local,* || ",$sel," == *,chat,* ]]; then con_modelo=1; fi
@@ -366,7 +372,7 @@ modelos_equipo() {
 # contenedores lleguen (por la pasarela de Docker).
 escucha_para_docker() {
   command -v ss >/dev/null || return 0
-  ss -ltnH "sport = :$1" 2>/dev/null | awk '{print $4}' | grep -qvE '^(127\.[0-9.]+|\[::1\]):'
+  grep -qvE '^(127\.[0-9.]+|\[::1\]):' < <(ss -ltnH "sport = :$1" 2>/dev/null | awk '{print $4}')
 }
 
 accion_ollama_instalar() {
@@ -427,7 +433,7 @@ requisitos_modelo() {
       req "Tarjeta gráfica NVIDIA" falta "No se encuentra (nvidia-smi). Sin ella, elige Ollama o LM Studio (E)" "Guía del controlador y del toolkit" accion_nvidia
     fi
     if [ "$d" != ok ]; then req "llama.cpp con el modelo" espera "Cuando Docker esté en marcha"; return; fi
-    if ! dk info --format '{{json .Runtimes}}' | grep -q nvidia && [ ! -e /etc/cdi/nvidia.yaml ] && [ ! -e /var/run/cdi/nvidia.yaml ]; then
+    if ! grep -q nvidia < <(dk info --format '{{json .Runtimes}}') && [ ! -e /etc/cdi/nvidia.yaml ] && [ ! -e /var/run/cdi/nvidia.yaml ]; then
       req "NVIDIA Container Toolkit" falta "Docker no puede usar la tarjeta gráfica" "Guía de instalación" accion_nvidia
       req "llama.cpp con el modelo" espera "Cuando Docker vea la tarjeta gráfica"
       return
@@ -550,7 +556,7 @@ dibujar_requisitos() {
       info) marca="$F_IN i  $NORMAL" color=$GRIS ;;
       *) marca="$F_ES .. $NORMAL" color=$GRIS ;;
     esac
-    printf '   %s  %-28s%s%s%s\n' "$marca" "${REQ_NOMBRE[$i]}" "$color" "${REQ_DETALLE[$i]}" "$NORMAL"
+    printf '   %s  %s%s%s%s\n' "$marca" "$(ancho "${REQ_NOMBRE[$i]}" 28)" "$color" "${REQ_DETALLE[$i]}" "$NORMAL"
     if [ -n "${REQ_ACCION[$i]}" ] && [[ ${REQ_ESTADO[$i]} == falta || ${REQ_ESTADO[$i]} == aviso ]] && [ "$n" -lt 9 ]; then
       n=$((n + 1))
       ACCIONES+=("${REQ_ACCION[$i]}")
@@ -631,13 +637,21 @@ carpeta_peligrosa() {
   # Todo se comprueba sobre la ruta real, con los enlaces resueltos: es la que se monta.
   r=$(realpath -m -- "$ruta")
   if [ "$r" = / ]; then echo "es la raíz del sistema"; return 0; fi
+  # Docker separa con «:» la carpeta del equipo de la del contenedor.
+  if [[ $r == *:* || $r == *$'\n'* ]]; then echo "su nombre tiene un carácter que Docker no admite (:)"; return 0; fi
+  # Discos enteros. En WSL, /mnt/c es el disco de Windows: para eso está iniciar.cmd.
+  if [[ $r =~ ^/(mnt|media|run/media|home)(/[^/]+)?$ ]] || [[ $r =~ ^/(run/)?media/[^/]+/[^/]+$ ]] || mountpoint -q -- "$r" 2>/dev/null; then
+    if [ "$r" != "$(realpath -m -- "$HOME")" ]; then echo "es un disco entero o la carpeta de otro usuario: elige una carpeta concreta"; return 0; fi
+  fi
+  if [[ $r =~ ^/mnt/[a-z]/ ]] && grep -qi microsoft /proc/version 2>/dev/null; then echo "es una carpeta de Windows: usa bulkhead desde Windows (iniciar.cmd)"; return 0; fi
   repo=$(realpath -m -- "$DIR")
   if dentro "$r" "$repo" || dentro "$repo" "$r"; then echo "es o contiene la carpeta de bulkhead: el agente podría cambiar el propio lanzador"; return 0; fi
   casa=$(realpath -m -- "$HOME")
   if dentro "$casa" "$r"; then echo "contiene tu carpeta personal entera"; return 0; fi
-  for s in /bin /boot /dev /etc /lib /lib32 /lib64 /libx32 /opt /proc /root /run /sbin /snap /srv /sys /tmp /usr /var \
-           "$casa/.ssh" "$casa/.gnupg" "$casa/.config" "$casa/.local" "$casa/.docker" "$casa/.claude" \
-           "$casa/.kube" "$casa/.aws" "$casa/.mozilla" "$casa/.pki" "$casa/.var" "$casa/snap"; do
+  # .ssh, .aws, .password-store...: las carpetas personales que empiezan por punto.
+  if [[ $r == "$casa"/.* ]]; then echo "es una carpeta de configuración, donde los programas guardan claves"; return 0; fi
+  if dentro "$r" "$(dirname "$casa")" && ! dentro "$r" "$casa"; then echo "es la carpeta personal de otro usuario"; return 0; fi
+  for s in /bin /boot /dev /etc /lib /lib32 /lib64 /libx32 /opt /proc /root /run /sbin /snap /srv /sys /tmp /usr /var "$casa/snap"; do
     if dentro "$r" "$s" || dentro "$s" "$r"; then echo "es o contiene una carpeta del sistema o de configuración ($s)"; return 0; fi
   done
   for s in DESKTOP DOCUMENTS DOWNLOAD PICTURES MUSIC VIDEOS; do
@@ -707,6 +721,8 @@ elegir_carpeta() {
   else
     mkdir -p -- "$c" || { esperar_tecla "No se pudo crear la carpeta" "$c"; return 1; }
   fi
+  echo
+  if [ -n "$(ls -A -- "$c" 2>/dev/null)" ]; then revisar_secretos "$c" || return 1; fi
   mkdir -p "$DIR_PROYECTOS"
   printf '%s\n%s\n' "$c" "$modo" >"$DIR_PROYECTOS/$nombre.carpeta"
   if [ "$modo" = lectura ]; then ok "Carpeta compartida (solo lectura): $c"; else ok "Carpeta compartida (lectura y escritura): $c"; fi
@@ -751,7 +767,8 @@ desplazamiento() {
 encender() {
   local p=$1 carpeta motivo n
   carpeta=$(carpeta_de "$p")
-  export CARPETA=workspace ENTRADA=entrada
+  export CARPETA=workspace ENTRADA=entrada FIREWALL_RED
+  FIREWALL_RED=$(red_de "$p")
   if [ -n "$carpeta" ]; then
     if motivo=$(carpeta_peligrosa "$carpeta" "$p"); then
       fallo "No se comparte la carpeta $carpeta"
@@ -810,9 +827,10 @@ menu_copias() {
       nombre=${lista[$i]%%|*} tam=${lista[$i]#*|}
       fecha=$nombre
       if [[ $nombre =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})_([0-9]{2})([0-9]{2})[0-9]{2}_(.*)$ ]]; then
-        fecha="${BASH_REMATCH[3]}/${BASH_REMATCH[2]}/${BASH_REMATCH[1]}  ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}   (${BASH_REMATCH[6]})"
+        # El nombre lleva la hora UTC.
+        fecha="$(date -d "${nombre:0:10} ${nombre:11:2}:${nombre:13:2} UTC" '+%d/%m/%Y  %H:%M')   (${BASH_REMATCH[6]})"
       fi
-      printf '     %s%-2s%s %-40s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$fecha" "$GRIS" "$tam" "$NORMAL"
+      printf '     %s%-2s%s %-44s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$fecha" "$GRIS" "$tam" "$NORMAL"
     done
     echo
     opcion C "Copiar ahora" "Guarda el estado actual del proyecto"
@@ -840,6 +858,215 @@ menu_copias() {
         fi ;;
     esac
   done
+}
+
+# ─── Red de cada proyecto ─────────────────────────────────────────────────────
+# "<nombre>.red" guarda la elección propia del proyecto; sin ese archivo usa la general
+# (.env). "cerrada" es sin internet: solo tiene sentido con un modelo local.
+
+declare -A NOMBRE_RED=(
+  [estricta]="estricta: solo Anthropic"
+  [normal]="normal: Anthropic, GitHub, npm y PyPI"
+  [cerrada]="sin conexión: no sale nada, ni siquiera a Anthropic")
+
+red_de() {
+  local r
+  if [ -f "$DIR_PROYECTOS/$1.red" ]; then
+    r=$(tr -d '[:space:]' <"$DIR_PROYECTOS/$1.red")
+    case "$r" in normal | estricta | cerrada) echo "$r" ;; *) echo estricta ;; esac
+  else
+    echo "$RED"
+  fi
+}
+
+fijar_red() { mkdir -p "$DIR_PROYECTOS" && echo "$2" >"$DIR_PROYECTOS/$1.red"; }
+
+menu_red() {
+  local p=$1 op nueva=""
+  banner
+  printf '\n   %sINTERNET DEL PROYECTO %s%s\n' "$BLANCO" "$p" "$NORMAL"
+  nota "Ahora: ${NOMBRE_RED[$(red_de "$p")]}"
+  nota "El cambio es solo para este proyecto."
+  echo
+  opcion 1 "Estricta" "Solo Anthropic. Sin GitHub, npm ni PyPI"
+  opcion 2 "Normal" "También GitHub, npm y PyPI, para instalar dependencias y subir código"
+  if usa local; then opcion 3 "Sin conexión" "No sale nada. Solo funciona tu modelo local, no Claude"; fi
+  opcion 0 "Volver"
+  echo
+  op=$(leer "Elige una opción y pulsa Enter:")
+  case "${op// /}" in
+    1) nueva=estricta ;;
+    2) nueva=normal ;;
+    3) if usa local; then nueva=cerrada; fi ;;
+  esac
+  if [ -z "$nueva" ] || [ "$nueva" = "$(red_de "$p")" ]; then return 0; fi
+  echo
+  aviso "Se reinicia el proyecto: guarda y cierra antes lo que tengas abierto en él"
+  nota "Los archivos y las conversaciones se conservan (para seguir: ia claude -c)."
+  if [[ $(leer "¿Cambiar? (S/n)") == [nN]* ]]; then return 0; fi
+  fijar_red "$p" "$nueva"
+  echo
+  encender "$p"
+}
+
+# Proyectos encendidos con una red o un acceso al equipo distintos de los elegidos ahora.
+sin_aplicar() {
+  local p e vscode=0
+  if usa vscode; then vscode=1; fi
+  while IFS= read -r p; do
+    if ! encendido "$p"; then continue; fi
+    e=$(dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(contenedor "$p")")
+    [ -n "$e" ] || continue
+    if ! grep -qxF "FIREWALL_RED=$(red_de "$p")" <<<"$e" || ! grep -qxF "LOCAL_URL=$URL_LOCAL" <<<"$e" \
+       || ! grep -qxF "FIREWALL_VSCODE=$vscode" <<<"$e"; then echo "$p"; fi
+  done < <(proyectos)
+}
+
+# Un cambio de red no vale para un proyecto encendido hasta que se reinicia: se avisa.
+aplicar_ahora() {
+  local lista=() p
+  mapfile -t lista < <(sin_aplicar)
+  if [ "${#lista[@]}" = 0 ]; then return; fi
+  echo
+  aviso "Siguen con la configuración anterior: ${lista[*]}"
+  nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en"
+  nota "ellos; los archivos y las conversaciones se conservan."
+  if [[ $(leer "¿Reiniciarlos ahora? (S/n)") == [nN]* ]]; then
+    nota "Se aplicará cuando vuelvas a abrir cada proyecto."
+    sleep 2
+    return
+  fi
+  for p in "${lista[@]}"; do
+    if ! encender "$p"; then esperar_tecla "No se pudo reiniciar $p" "Revisa los mensajes de arriba."; fi
+  done
+}
+
+# ─── Secretos ─────────────────────────────────────────────────────────────────
+
+# Antes de que un agente vea una carpeta o un archivo: busca claves y contraseñas en un
+# contenedor aparte, sin red y en solo lectura (scripts/secretos). 1 = no seguir.
+revisar_secretos() {
+  local ruta=$1 destino=/x salida st n l
+  if [ ! -d "$ruta" ]; then destino="/x/$(basename "$ruta")"; fi
+  printf '         %sBuscando claves y contraseñas...%s' "$GRIS" "$NORMAL"
+  salida=$(dk run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    -u "$(id -u):$(id -g)" -v "$ruta:$destino:ro" --entrypoint secretos "$(imagen)" /x)
+  st=$?
+  printf '\r%78s\r' ''
+  n=$(grep -c '|' <<<"$salida")
+  if [ "$st" = 0 ] && [ "$n" = 0 ]; then
+    ok "No se han encontrado claves ni contraseñas conocidas"
+    nota "Es una ayuda, no una garantía: no reconoce datos personales. Échale un vistazo tú."
+    return 0
+  fi
+  if [ "$n" -gt 0 ]; then
+    aviso "Hay $n archivo(s) que parecen secretos, y el agente podría leerlos:"
+    while IFS= read -r l; do nota "- ${l#*|}  (${l%%|*})"; done < <(head -n 10 <<<"$salida")
+    if [ "$n" -gt 10 ]; then nota "- ... y $((n - 10)) más"; fi
+    nota "Lo mejor es sacarlos de ahí antes de seguir."
+  fi
+  if [ "$st" = 3 ]; then aviso "No se ha revisado todo: la carpeta es muy grande o tiene archivos que no se pueden leer"
+  elif [ "$st" != 0 ]; then aviso "No se ha podido revisar si hay claves o contraseñas"; fi
+  [[ $(leer "¿Seguir igualmente? (s/N)") == [sS]* ]]
+}
+
+# ─── Meter y sacar archivos ───────────────────────────────────────────────────
+
+menu_archivos() {
+  local p=$1 op
+  while true; do
+    banner
+    printf '\n   %sARCHIVOS DEL PROYECTO %s%s\n' "$BLANCO" "$p" "$NORMAL"
+    nota "Copia archivos entre tu equipo y el proyecto sin compartir ninguna carpeta."
+    echo
+    opcion 1 "Meter en el proyecto" "Copia un archivo o una carpeta de tu equipo. El original no se toca"
+    opcion 2 "Sacar del proyecto" "Guarda todo en un ZIP en tu carpeta de descargas"
+    opcion 0 "Volver"
+    echo
+    op=$(leer "Elige una opción y pulsa Enter:")
+    case "${op// /}" in
+      1) meter_archivos "$p" ;;
+      2) sacar_archivos "$p" ;;
+      "" | 0) return ;;
+      *) esperar_tecla "Opción no válida: '$op'" "Escribe 1, 2 o 0." ;;
+    esac
+  done
+}
+
+meter_archivos() {
+  local p=$1 ruta motivo nombre c
+  echo
+  nota "Escribe la ruta o arrastra el archivo o la carpeta a esta ventana."
+  ruta=$(leer "Archivo o carpeta (Enter para cancelar):")
+  # Las terminales ponen comillas y espacios al arrastrar.
+  ruta="${ruta#"${ruta%%[![:space:]]*}"}"; ruta="${ruta%"${ruta##*[![:space:]]}"}"
+  ruta=${ruta#[\'\"]}; ruta=${ruta%[\'\"]}
+  [ -n "$ruta" ] || return
+  ruta=${ruta/#\~/$HOME}
+  if [ ! -e "$ruta" ]; then esperar_tecla "No existe" "$ruta"; return; fi
+  ruta=$(realpath -- "$ruta")
+  if [ -d "$ruta" ] && motivo=$(carpeta_peligrosa "$ruta" "$p"); then esperar_tecla "No se puede copiar esa carpeta" "Motivo: $motivo"; return; fi
+  echo
+  revisar_secretos "$ruta" || return
+  c=$(contenedor "$p")
+  nombre=$(basename "$ruta")
+  if dk exec -u node "$c" test -e "/workspace/$nombre"; then
+    esperar_tecla "El proyecto ya tiene '$nombre'" "Cámbiale el nombre y vuelve a intentarlo: así no se pierde lo que hay."
+    return
+  fi
+  if tar -C "$(dirname "$ruta")" -cf - -- "$nombre" 2>/dev/null | docker exec -i -u node "$c" tar -C /workspace -xf - 2>/dev/null; then
+    ok "Copiado en el proyecto: $nombre"
+    sleep 2
+  else
+    esperar_tecla "No se pudo copiar" "Comprueba que puedas leer esos archivos y que haya espacio en el disco."
+  fi
+}
+
+sacar_archivos() {
+  local p=$1 c salida descargas zip l
+  c=$(contenedor "$p")
+  echo
+  nota "Preparando el ZIP (sin .git, node_modules ni .venv)..."
+  if ! salida=$(dk exec -u root "$c" actividad zip); then esperar_tecla "No se pudo crear el ZIP" "$salida"; return; fi
+  descargas=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
+  if [ ! -d "$descargas" ]; then descargas=$HOME; fi
+  zip="$descargas/bulkhead-$p-$(date +%Y%m%d-%H%M%S).zip"
+  if ! dk cp "$c:/copias/.exportar.zip" "$zip" >/dev/null; then
+    dk exec -u root "$c" rm -f /copias/.exportar.zip
+    esperar_tecla "No se pudo guardar el ZIP" "$zip"
+    return
+  fi
+  dk exec -u root "$c" rm -f /copias/.exportar.zip
+  ok "Guardado: $zip"
+  while IFS= read -r l; do nota "$l"; done <<<"$salida"
+  echo
+  pausa
+}
+
+ver_actividad() {
+  local l desfase
+  banner
+  printf '\n   %sACTIVIDAD DEL PROYECTO %s%s\n' "$BLANCO" "$1" "$NORMAL"
+  nota "Qué archivos han cambiado y a dónde se ha intentado conectar."
+  echo
+  # Hora local en formato POSIX (signo al revés): la imagen no tiene zonas horarias.
+  desfase=$(date +%:z)
+  if [[ $desfase == -* ]]; then desfase="+${desfase#-}"; else desfase="-${desfase#+}"; fi
+  dk exec -u root -e "TZ=LOC$desfase" "$(contenedor "$1")" actividad | while IFS= read -r l; do printf '     %s\n' "$l"; done
+  echo
+  nota "¿Algo que no esperabas? Con la opción 9 vuelves a una copia anterior."
+  echo
+  pausa "Pulsa Enter para volver al menú"
+}
+
+# Versión publicada más nueva que esta, o nada. Solo consulta un número en GitHub, sin
+# enviar nada. AVISAR_VERSION=no en .env lo desactiva.
+version_nueva() {
+  local t
+  if [ "$(leer_env AVISAR_VERSION)" = no ]; then return; fi
+  t=$(curl -sf --max-time 3 https://api.github.com/repos/abarriuso/bulkhead/releases/latest </dev/null \
+    | sed -n 's/.*"tag_name": *"v\([0-9]*\)".*/\1/p' | head -n 1)
+  if [ -n "$t" ] && [ "$t" -gt "$VERSION_IMAGEN" ]; then echo "$t"; fi
 }
 
 # ─── Herramientas ─────────────────────────────────────────────────────────────
@@ -881,7 +1108,7 @@ abrir_vscode() {
 }
 
 menu_proyecto() {
-  local p=$1 c estado modelo api gh carpeta lectura op riesgo n
+  local p=$1 c estado modelo api gh carpeta lectura op riesgo n redp claude color
   if ! encender "$p"; then esperar_tecla "No se pudo encender el proyecto $p" "Revisa los mensajes de arriba."; return; fi
   c=$(contenedor "$p")
   n=$(desplazamiento "$p")
@@ -892,6 +1119,9 @@ menu_proyecto() {
     printf '\r%78s\r' ''
     IFS='|' read -r modelo api gh <<<"$estado"
     carpeta=$(carpeta_de "$p")
+    redp=$(red_de "$p")
+    claude=0
+    if usa claude && [ "$redp" != cerrada ]; then claude=1; fi
     lectura=0
     if [ -n "$carpeta" ] && [ "$(modo_carpeta "$p")" = lectura ]; then lectura=1; fi
 
@@ -903,21 +1133,21 @@ menu_proyecto() {
     printf '   %sNavegador       %shttp://localhost:%d   :%d   :%d\n' "$GRIS" "$NORMAL" $((3000 + n)) $((5173 + n)) $((8080 + n))
     nota "        (dentro del proyecto son los puertos 3000, 5173 y 8080)"
     printf '   %sInternet        %s' "$GRIS" "$NORMAL"
-    if red_estricta; then printf '%sestricta: solo Anthropic%s\n' "$VERDE" "$NORMAL"
-    else
-      printf '%snormal: Anthropic, GitHub, npm y PyPI%s\n' "$AMARILLO" "$NORMAL"
+    if [ "$redp" = normal ]; then color=$AMARILLO; else color=$VERDE; fi
+    printf '%s%s (opción I)%s\n' "$color" "${NOMBRE_RED[$redp]}" "$NORMAL"
+    if [ "$redp" = normal ]; then
       if [ -n "$gh" ]; then printf '   %sGitHub          %s%sconectado como %s%s\n' "$GRIS" "$NORMAL" "$VERDE" "$gh" "$NORMAL"
       else printf '   %sGitHub          %ssin conectar (opción 6)\n' "$GRIS" "$NORMAL"; fi
     fi
     printf '   %sCopias          %s%sautomáticas antes de cada sesión, fuera del alcance del agente (opción 9)%s\n' "$GRIS" "$NORMAL" "$VERDE" "$NORMAL"
     if usa local; then printf '   %sModelo local    %s%s\n' "$GRIS" "$NORMAL" "${modelo:-desconocido}"; fi
-    if usa claude; then printf '   %sAPI Anthropic   %s%s\n' "$GRIS" "$NORMAL" "${api:-desconocido}"; fi
+    if [ "$claude" = 1 ]; then printf '   %sAPI Anthropic   %s%s\n' "$GRIS" "$NORMAL" "${api:-desconocido}"; fi
     if [ -n "$carpeta" ] && [ "$lectura" = 0 ]; then
       while IFS= read -r riesgo; do [ -n "$riesgo" ] && aviso "En la carpeta compartida hay $riesgo"; done < <(riesgos_carpeta "$carpeta")
     fi
 
     seccion "TRABAJAR CON IA"
-    if usa claude; then
+    if [ "$claude" = 1 ]; then
       opcion 1 "Claude Code" "Con tu cuenta de Claude (Pro, Max o Team)"
       opcion 2 "Claude Code autónomo" "No pide permiso. Solo con proyectos y repositorios de confianza"
     fi
@@ -925,11 +1155,15 @@ menu_proyecto() {
     seccion "HERRAMIENTAS"
     opcion 4 "Terminal" "Línea de comandos del proyecto: git, gh, npm, python..."
     if usa vscode; then opcion 5 "VS Code" "Abre el proyecto en el editor"; fi
-    if ! red_estricta; then opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios"; fi
+    if [ "$redp" = normal ]; then opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios"; fi
+    opcion F "Archivos" "Mete archivos de tu equipo en el proyecto, o sácalos"
+    seccion "CONTROL"
     opcion 9 "Copias de seguridad" "Vuelve a como estaba el proyecto antes de una sesión"
-    if usa claude || usa local; then
+    opcion V "Ver actividad" "Archivos cambiados y conexiones, también las bloqueadas"
+    opcion I "Internet" "A dónde puede conectarse este proyecto"
+    if [ "$claude" = 1 ] || usa local; then
       seccion "AVANZADO"
-      if usa claude; then opcion 7 "Claude Code con API" "Pago por uso. Necesita ANTHROPIC_API_KEY en .env"; fi
+      if [ "$claude" = 1 ]; then opcion 7 "Claude Code con API" "Pago por uso. Necesita ANTHROPIC_API_KEY en .env"; fi
       if usa local; then opcion 8 "Modelos locales" "Lista los modelos del servidor local"; fi
     fi
     echo
@@ -938,9 +1172,9 @@ menu_proyecto() {
     nota "Cada herramienta se abre en esta terminal; al cerrarla vuelves a este menú."
     echo
     op=$(leer "Elige una opción y pulsa Enter:")
-    op=${op// /}
-    if { [[ $op == [127] ]] && ! usa claude; } || { [[ $op == [38] ]] && ! usa local; } \
-       || { [ "$op" = 5 ] && ! usa vscode; } || { [ "$op" = 6 ] && red_estricta; }; then
+    op=${op// /}; op=${op^^}
+    if { [[ $op == [127] ]] && [ "$claude" = 0 ]; } || { [[ $op == [38] ]] && ! usa local; } \
+       || { [ "$op" = 5 ] && ! usa vscode; } || { [ "$op" = 6 ] && [ "$redp" != normal ]; }; then
       op="?$op"
     fi
     case "$op" in
@@ -962,14 +1196,17 @@ menu_proyecto() {
         else esperar_tecla "Falta la clave de API" "Añade ANTHROPIC_API_KEY=tu-clave en el archivo .env de esta carpeta y vuelve a ejecutar iniciar.sh."; fi ;;
       8) echo; dk exec -u node "$c" ia modelos | while IFS= read -r l; do nota "$l"; done; echo; pausa "Pulsa Enter para volver al menú" ;;
       9) menu_copias "$p" ;;
+      F) menu_archivos "$p" ;;
+      V) ver_actividad "$p" ;;
+      I) if ! menu_red "$p"; then esperar_tecla "No se pudo reiniciar el proyecto $p" "Revisa los mensajes de arriba."; return; fi ;;
       0) return ;;
-      *) esperar_tecla "Opción no válida: '${op#\?}'" "Escribe uno de los números del menú y pulsa Enter." ;;
+      *) esperar_tecla "Opción no válida: '${op#\?}'" "Escribe un número o una letra del menú y pulsa Enter." ;;
     esac
   done
 }
 
 nuevo_proyecto() {
-  local nombre url="" donde
+  local nombre url="" donde red_propia=""
   banner
   printf '\n   %sNUEVO PROYECTO%s\n' "$BLANCO" "$NORMAL"
   nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus"
@@ -983,16 +1220,18 @@ nuevo_proyecto() {
     esperar_tecla "Nombre no válido: '$nombre'" "Usa letras minúsculas, números y guiones, empezando por una letra (máximo 30)."
     return
   fi
-  if proyectos | grep -qx "$nombre"; then esperar_tecla "Ya existe un proyecto llamado '$nombre'" "Elige otro nombre."; return; fi
+  if grep -qx "$nombre" < <(proyectos); then esperar_tecla "Ya existe un proyecto llamado '$nombre'" "Elige otro nombre."; return; fi
   echo
-  if red_estricta; then
-    nota "Con la salida a internet estricta no se puede partir de un repositorio de GitHub."
-    nota "Para trabajar sobre tus archivos, compártelos en solo lectura (opción 2 de abajo)."
-  else
-    nota "¿Partes de un repositorio que ya existe? Pega su dirección"
-    nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
-    url=$(leer "Repositorio:")
-    url=${url// /}
+  nota "¿Partes de un repositorio que ya existe? Pega su dirección"
+  nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
+  url=$(leer "Repositorio:")
+  url=${url// /}
+  if [ -n "$url" ] && red_estricta; then
+    echo
+    aviso "Para descargarlo, este proyecto necesita internet normal (GitHub, npm y PyPI)"
+    nota "Solo cambia en este proyecto. Puedes volver a estricta después, con la opción I."
+    if [[ $(leer "¿Usar internet normal en este proyecto? (S/n)") == [nN]* ]]; then return; fi
+    red_propia=normal
   fi
   seccion "¿DÓNDE GUARDAR LOS ARCHIVOS?"
   opcion 1 "Dentro de Docker" "Recomendado. Lo más seguro: el agente no llega a nada de tu equipo"
@@ -1005,8 +1244,9 @@ nuevo_proyecto() {
     3) elegir_carpeta "$nombre" escritura || return ;;
   esac
   echo
+  if [ -n "$red_propia" ]; then fijar_red "$nombre" "$red_propia"; fi
   if ! encender "$nombre"; then
-    rm -f "$DIR_PROYECTOS/$nombre.carpeta"
+    rm -f "$DIR_PROYECTOS/$nombre.carpeta" "$DIR_PROYECTOS/$nombre.red"
     esperar_tecla "No se pudo crear el proyecto" "Revisa los mensajes de arriba."
     return
   fi
@@ -1033,7 +1273,7 @@ borrar_proyecto() {
   p=$(leer "Nombre del proyecto (Enter para cancelar):")
   p=$(tr '[:upper:]' '[:lower:]' <<<"${p// /}")
   [ -n "$p" ] || return
-  if ! proyectos | grep -qx "$p"; then esperar_tecla "No hay ningún proyecto llamado '$p'"; return; fi
+  if ! grep -qx "$p" < <(proyectos); then esperar_tecla "No hay ningún proyecto llamado '$p'"; return; fi
   echo
   if encender "$p"; then
     pendiente=$(dk exec -u node "$(contenedor "$p")" ia pendiente)
@@ -1051,7 +1291,7 @@ borrar_proyecto() {
   dk rm -f "$(contenedor "$p")" >/dev/null
   for v in workspace home entrada copias; do dk volume rm "$(nombre_compose "$p")_$v" >/dev/null; done
   carpeta=$(carpeta_de "$p")
-  rm -f "$DIR_PROYECTOS/$p.carpeta"
+  rm -f "$DIR_PROYECTOS/$p.carpeta" "$DIR_PROYECTOS/$p.red"
   ok "Proyecto $p borrado"
   if [ -n "$carpeta" ]; then nota "La carpeta compartida $carpeta no se ha tocado: bórrala tú si ya no la quieres."; fi
   sleep 2
@@ -1106,9 +1346,15 @@ preparar_docker() {
 }
 
 menu_proyectos() {
-  local lista=() i op p
+  local lista=() i op p nueva
+  nueva=$(version_nueva)
   while true; do
     banner
+    if [ -n "$nueva" ]; then
+      echo
+      aviso "Hay una versión nueva de bulkhead ($nueva; tienes la $VERSION_IMAGEN)"
+      nota "Para actualizar: git pull y vuelve a ejecutar ./iniciar.sh"
+    fi
     mapfile -t lista < <(proyectos)
     seccion "TUS PROYECTOS"
     if [ "${#lista[@]}" = 0 ]; then nota "Todavía no tienes ninguno. Crea el primero con la opción N."; fi
@@ -1138,7 +1384,7 @@ menu_proyectos() {
       N) nuevo_proyecto ;;
       B) if [ "${#lista[@]}" -gt 0 ]; then borrar_proyecto; else esperar_tecla "No hay proyectos que borrar"; fi ;;
       W) if usa chat; then abrir_openwebui; else esperar_tecla "El chat en el navegador no está activado" "Actívalo con la opción R."; fi ;;
-      R) pantalla_requisitos siempre; preparar_docker ;;
+      R) pantalla_requisitos siempre; preparar_docker; aplicar_ahora ;;
       A) actualizar ;;
       P) parar_todo; return ;;
       0) echo; nota "Los proyectos encendidos siguen funcionando. Para volver, ejecuta ./iniciar.sh"; return ;;
@@ -1190,7 +1436,7 @@ if [ "$COMPROBAR" = 1 ]; then
   if [ -z "$USOS" ]; then USOS=claude; fi
   aplicar_usos
   requisitos
-  for i in "${!REQ_NOMBRE[@]}"; do printf '%-7s %-28s %s\n' "${REQ_ESTADO[$i]}" "${REQ_NOMBRE[$i]}" "${REQ_DETALLE[$i]}"; done
+  for i in "${!REQ_NOMBRE[@]}"; do printf '%-7s %s %s\n' "${REQ_ESTADO[$i]}" "$(ancho "${REQ_NOMBRE[$i]}" 28)" "${REQ_DETALLE[$i]}"; done
   [ "$(pendientes)" = 0 ]
   exit
 fi
@@ -1202,4 +1448,5 @@ if ! pantalla_requisitos; then
   exit 0
 fi
 preparar_docker
+aplicar_ahora
 menu_proyectos

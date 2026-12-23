@@ -75,11 +75,20 @@ write_opencode_config() {
 
 gh_user() { gh config get -h github.com user 2>/dev/null || true; }
 
+need_internet() {
+  [ "${FIREWALL_RED:-normal}" = cerrada ] || return 0
+  echo "Este proyecto está sin conexión: Claude necesita llegar a Anthropic."
+  echo "  → En el menú del proyecto, opción I (Internet), elige Estricta. O usa OpenCode con tu modelo local."
+  exit 1
+}
+
 claude_suscripcion() {
+  need_internet
   exec env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN claude "$@"
 }
 
 claude_autonomo() {
+  need_internet
   if [ "${FIREWALL:-on}" = "off" ]; then
     echo "El modo autónomo no está disponible con el cortafuegos desactivado (FIREWALL=off):"
     echo "Claude podría enviar tus archivos a cualquier sitio sin preguntarte."
@@ -94,6 +103,7 @@ claude_autonomo() {
 # Claude Code recibe una clave de relleno: la de verdad la pone el proxy, que corre con
 # otro usuario. Así ni un comando del agente ni /proc la pueden leer.
 claude_api() {
+  need_internet
   need_api_key
   exec env -u ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL="$PROXY_API" \
     ANTHROPIC_API_KEY=la-pone-el-proxy claude "$@"
@@ -115,9 +125,9 @@ modelos() {
 
 github() {
   local u r
-  if [ "${FIREWALL_RED:-normal}" = estricta ]; then
-    echo "Con la salida a internet estricta, los proyectos solo llegan a Anthropic: GitHub no está disponible."
-    echo "  → Para usarlo: en iniciar.cmd, opción R, luego E, y cambia «Salida a internet» a Normal."
+  if [ "${FIREWALL_RED:-normal}" != normal ]; then
+    echo "Este proyecto no llega a GitHub: su salida a internet es «${FIREWALL_RED}»."
+    echo "  → Para usarlo: en el menú del proyecto, opción I (Internet), elige Normal."
     return 1
   fi
   u="$(gh_user)"

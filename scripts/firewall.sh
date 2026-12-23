@@ -32,14 +32,20 @@ VSCODE=(
   update.code.visualstudio.com vscode.download.prss.microsoft.com marketplace.visualstudio.com
   .gallerycdn.vsassets.io .vscode-cdn.net
 )
+# Red cerrada: ningún dominio, ni Anthropic. Solo sirve con un modelo local.
 # Red estricta: solo Anthropic (y VS Code si se usa). Sin GitHub, npm ni PyPI no queda
 # ningún sitio al que el agente pueda subir datos salvo el propio Claude.
 RED="${FIREWALL_RED:-normal}"
-if [ "$RED" = estricta ]; then
+case "$RED" in
+  normal|estricta|cerrada) ;;
+  *) echo "[firewall] aviso: FIREWALL_RED='$RED' no es válido: se usa la red estricta"; RED=estricta ;;
+esac
+if [ "$RED" = cerrada ]; then
+  DOMAINS=()
+elif [ "$RED" = estricta ]; then
   DOMAINS=("${ANTHROPIC[@]}")
   if [ "${FIREWALL_VSCODE:-0}" = 1 ]; then DOMAINS+=("${VSCODE[@]}"); fi
 else
-  RED=normal
   DOMAINS=("${ANTHROPIC[@]}" "${DESARROLLO[@]}" "${VSCODE[@]}")
 fi
 # Fastly atiende cualquier web suya aunque la conexión se abra con el nombre de un
@@ -47,12 +53,13 @@ fi
 # para comprobar también la cabecera. El resto (Cloudflare, GitHub, Azure) la rechaza.
 INSPECCIONAR=()
 for d in pypi.org files.pythonhosted.org vscode.download.prss.microsoft.com; do
-  if printf '%s\n' "${DOMAINS[@]}" | grep -qxF "$d"; then INSPECCIONAR+=("$d"); fi
+  if grep -qxF "$d" < <(printf '%s\n' "${DOMAINS[@]}"); then INSPECCIONAR+=("$d"); fi
 done
 # Squid no admite una lista vacía: un nombre que no existe (.invalid está reservado).
 if [ ${#INSPECCIONAR[@]} -eq 0 ]; then INSPECCIONAR=(nada.invalid); fi
 
 ALLOW="${FIREWALL_ALLOW:-}"
+if [ "$RED" = cerrada ]; then ALLOW=""; fi
 read -ra EXTRA <<< "${ALLOW//,/ }"
 IPS_EXTRA=()
 for item in "${EXTRA[@]}"; do
@@ -64,6 +71,9 @@ for item in "${EXTRA[@]}"; do
     echo "[firewall] aviso: se ignora '$item' en FIREWALL_ALLOW (no es un dominio ni una IP)"
   fi
 done
+
+# Squid no admite listas vacías.
+if [ ${#DOMAINS[@]} -eq 0 ]; then DOMAINS=(nada.invalid); fi
 
 como_proxy() { setpriv --reuid=proxy --regid=proxy --init-groups -- "$@"; }
 como_node() { setpriv --reuid=node --regid=node --init-groups -- "$@"; }
@@ -135,7 +145,7 @@ configurar_proxy() {
 
   # La clave de API no llega a los agentes: el proxy la añade a las peticiones que
   # Claude Code con API envía a 127.0.0.1:3129 (ver "ia claude-api").
-  if [ -s "$SECRETO" ]; then
+  if [ "$RED" != cerrada ] && [ -s "$SECRETO" ]; then
     clave=$(cat "$SECRETO")
     if [[ $clave =~ ^[A-Za-z0-9_-]+$ ]]; then
       printf 'request_header_add X-Api-Key "%s" puerto_api\n' "$clave" > "$CONF/clave.conf"
@@ -258,16 +268,19 @@ resolver_modelo
 # en resolv.conf): solo se abre hacia esos servidores, y para los mismos usuarios.
 DNS_PROPIOS=$(sed -n 's/^# ExtServers: \[\(.*\)\]$/\1/p' /etc/resolv.conf | tr ' ' '\n' \
   | grep -E '^[0-9.]+$' || true)
+# Con la red cerrada no hay nada que resolver: el DNS también queda cerrado.
+USUARIOS_DNS=(0 proxy)
+if [ "$RED" = cerrada ]; then USUARIOS_DNS=(); fi
 iptables -F
 iptables -X
-for u in 0 proxy; do
+for u in "${USUARIOS_DNS[@]}"; do
   iptables -A OUTPUT -o lo -d 127.0.0.11 -m owner --uid-owner "$u" -j ACCEPT
 done
 iptables -A OUTPUT -o lo -d 127.0.0.11 -j REJECT
 iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 for dns in $DNS_PROPIOS; do
-  for u in 0 proxy; do
+  for u in "${USUARIOS_DNS[@]}"; do
     iptables -A OUTPUT -p udp -d "$dns" --dport 53 -m owner --uid-owner "$u" -j ACCEPT
     iptables -A OUTPUT -p tcp -d "$dns" --dport 53 -m owner --uid-owner "$u" -j ACCEPT
   done
@@ -276,7 +289,9 @@ for ip in $MODELO_IPS; do
   iptables -A OUTPUT -p tcp -d "$ip" --dport "$MODELO_PUERTO" -j ACCEPT
 done
 for ip in "${IPS_EXTRA[@]}"; do iptables -A OUTPUT -d "$ip" -j ACCEPT; done
-iptables -A OUTPUT -p tcp --dport 443 -m owner --uid-owner proxy -j ACCEPT
+if [ "$RED" != cerrada ]; then
+  iptables -A OUTPUT -p tcp --dport 443 -m owner --uid-owner proxy -j ACCEPT
+fi
 iptables -A OUTPUT -j REJECT --reject-with icmp-admin-prohibited
 iptables -P OUTPUT DROP
 iptables -P FORWARD DROP
@@ -316,6 +331,17 @@ for prueba in 1.1.1.1 9.9.9.9; do
   fi
   break
 done
+if [ "$RED" = cerrada ]; then
+  # Ni siquiera el proxy tiene salida.
+  if como_proxy curl -s --noproxy '*' --max-time 5 -o /dev/null https://api.anthropic.com; then
+    echo "[firewall] ERROR: con la red cerrada se puede salir a internet"
+    exit 1
+  fi
+  echo "[firewall] red cerrada: sin internet"
+  touch "$READY"
+  echo "[firewall] activo"
+  exit 0
+fi
 if [ "$dns_antes" = si ] && ! getent hosts api.anthropic.com >/dev/null; then
   echo "[firewall] ERROR: con el cortafuegos activo no se resuelven nombres"
   echo "[firewall]   → Actualiza Docker Desktop (hace falta Docker Engine 26 o posterior)"

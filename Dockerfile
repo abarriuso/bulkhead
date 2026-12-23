@@ -19,9 +19,9 @@ RUN apt-get update \
 RUN npm install -g @anthropic-ai/claude-code opencode-ai \
  && npm cache clean --force
 
-COPY scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias /usr/local/bin/
+COPY scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias scripts/actividad scripts/secretos /usr/local/bin/
 COPY plantillas/ /usr/local/share/bulkhead/
-RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh /usr/local/bin/copias \
+RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh /usr/local/bin/copias /usr/local/bin/actividad /usr/local/bin/secretos \
       /usr/local/share/bulkhead/* \
  && chmod +x /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh \
  && mkdir -p /etc/claude-code /etc/opencode \
@@ -32,7 +32,7 @@ RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/b
  && install -d -o root -g proxy -m 2750 /etc/bulkhead-proxy \
  && install -d -o proxy -g proxy -m 0750 /var/lib/bulkhead-proxy \
  && install -d -o proxy -g proxy -m 0755 /var/log/bulkhead-proxy \
- && chmod 0700 /usr/local/bin/copias \
+ && chmod 0700 /usr/local/bin/copias /usr/local/bin/actividad && chmod 0755 /usr/local/bin/secretos \
  && install -d -o root -g root -m 0700 /copias
 
 # OpenCode no carga la configuración, los agentes ni los plugins que traiga el

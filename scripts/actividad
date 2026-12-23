@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Qué ha pasado en el proyecto. Solo lo ejecuta root (los lanzadores, con docker exec -u root).
+
+  actividad          archivos cambiados desde la última copia y conexiones del proxy
+  actividad zip      crea /copias/.exportar.zip con los archivos del proyecto
+
+Todo lo que se imprime viene de nombres que elige el agente: se quitan los caracteres de
+control para que no puedan mover la terminal del usuario.
+"""
+import calendar
+import collections
+import os
+import pwd
+import re
+import sys
+import tarfile
+import time
+import zipfile
+
+RAIZ = "/workspace"
+COPIAS = "/copias"
+REGISTRO = "/var/log/bulkhead-proxy/conexiones.log"
+OMITIR = {"node_modules", ".venv", "__pycache__"}
+MAX = 12
+EJECUTABLES = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".scr", ".lnk", ".sh", ".desktop")
+
+
+def limpio(texto):
+    texto = texto.encode("utf-8", "replace").decode("utf-8")
+    return "".join(c if c.isprintable() else "?" for c in texto)
+
+
+def como_node(funcion):
+    """Ejecuta funcion como node y devuelve lo que escribe: en este contenedor root no
+    puede leer los archivos privados del proyecto."""
+    lee, escribe = os.pipe()
+    hijo = os.fork()
+    if hijo == 0:
+        codigo = 1
+        try:
+            os.close(lee)
+            u = pwd.getpwnam("node")
+            os.setgroups([])
+            os.setgid(u.pw_gid)
+            os.setuid(u.pw_uid)
+            with os.fdopen(escribe, "wb") as salida:
+                funcion(salida)
+            codigo = 0
+        finally:
+            os._exit(codigo)
+    os.close(escribe)
+    return hijo, os.fdopen(lee, "rb")
+
+
+def recorrer():
+    for carpeta, subcarpetas, archivos in os.walk(RAIZ):
+        subcarpetas[:] = sorted(d for d in subcarpetas if d not in OMITIR)
+        for nombre in sorted(archivos):
+            ruta = os.path.join(carpeta, nombre)
+            if not os.path.islink(ruta) and os.path.isfile(ruta):
+                yield ruta, os.path.relpath(ruta, RAIZ)
+
+
+def listar(salida):
+    for ruta, rel in recorrer():
+        try:
+            e = os.stat(ruta)
+        except OSError:
+            continue
+        salida.write(b"%d %d %s\0" % (e.st_size, int(e.st_mtime), os.fsencode(rel)))
+
+
+def bloque(titulo, nombres):
+    if not nombres:
+        return
+    print(f"{titulo}: {len(nombres)}")
+    for n in nombres[:MAX]:
+        print(f"    {limpio(n)}")
+    if len(nombres) > MAX:
+        print(f"    ... y {len(nombres) - MAX} más")
+
+
+def cambios():
+    copias = sorted((os.path.getmtime(os.path.join(COPIAS, f)), f) for f in os.listdir(COPIAS) if f.endswith(".tar.gz"))
+    if not copias:
+        print("Todavía no hay ninguna copia con la que comparar.")
+        return
+    nombre = copias[-1][1]
+    antes = {}
+    try:
+        with tarfile.open(os.path.join(COPIAS, nombre)) as t:
+            for m in t:
+                if m.isfile():
+                    antes[os.path.normpath(m.name)] = (m.size, int(m.mtime))
+    except (tarfile.TarError, OSError, EOFError):
+        print("La última copia está dañada: no se puede comparar. Haz una nueva con la opción 9.")
+        return
+    hijo, lee = como_node(listar)
+    with lee:
+        datos = lee.read()
+    _, estado = os.waitpid(hijo, 0)
+    if estado:
+        print("No se han podido leer los archivos del proyecto.")
+        return
+    ahora = {}
+    for linea in datos.split(b"\0"):
+        if linea:
+            tam, fecha, rel = linea.split(b" ", 2)
+            ahora[os.fsdecode(rel)] = (int(tam), int(fecha))
+    # El nombre lleva la hora UTC; los lanzadores pasan la del usuario en TZ.
+    utc = calendar.timegm(time.strptime(nombre[:17], "%Y-%m-%d_%H%M%S"))
+    print(time.strftime("Archivos, desde la copia del %d/%m/%Y a las %H:%M", time.localtime(utc)))
+    # El historial interno de git cambia con cada orden: no dice nada al usuario.
+    visible = lambda n: not n.startswith(".git/")
+    nuevos = sorted(n for n in ahora if n not in antes and visible(n))
+    borrados = sorted(n for n in antes if n not in ahora and visible(n))
+    distintos = sorted(n for n in ahora if n in antes and ahora[n] != antes[n] and visible(n))
+    if not (nuevos or borrados or distintos):
+        print("  Sin cambios")
+    bloque("  Nuevos", nuevos)
+    bloque("  Modificados", distintos)
+    bloque("  Borrados", borrados)
+
+
+def conexiones():
+    permitidas, bloqueadas = collections.Counter(), collections.Counter()
+    try:
+        with open(REGISTRO, encoding="utf-8", errors="replace") as f:
+            for linea in f:
+                # fecha ESTADO/código MÉTODO dirección host=... sni=...
+                # Cada conexión deja varias líneas: cuenta la que dice cómo acabó.
+                m = re.search(r" (TCP_DENIED|TCP_TUNNEL|TCP_MISS)\S*/\d+ [A-Z]+ (\S+) host=", linea)
+                if not m:
+                    continue
+                destino = re.sub(r"^[a-z]+://", "", m[2]).split("/")[0]
+                destino = re.sub(r":443$", "", destino)
+                if not re.fullmatch(r"[A-Za-z0-9._:-]{1,253}", destino):
+                    continue
+                # Las pruebas que hace el propio cortafuegos al arrancar.
+                if destino == "example.com":
+                    continue
+                (bloqueadas if m[1] == "TCP_DENIED" else permitidas)[destino] += 1
+    except OSError:
+        print("No se puede leer el registro de conexiones.")
+        return
+    print("Conexiones, desde que se creó el contenedor")
+    if not (permitidas or bloqueadas):
+        print("  Ninguna")
+    for titulo, cuenta in (("  Permitidas", permitidas), ("  Bloqueadas", bloqueadas)):
+        if cuenta:
+            print(f"{titulo}:")
+            for destino, n in cuenta.most_common(MAX):
+                print(f"    {destino}  ({n})")
+            if len(cuenta) > MAX:
+                print(f"    ... y {len(cuenta) - MAX} más")
+
+
+def nombre_seguro(rel):
+    """Un nombre con «\\» o «:» es válido en Linux, pero en Windows es una ruta."""
+    return not re.search(r'[\\:*?"<>|\x00-\x1f]', rel) and ".." not in rel.split("/")
+
+
+def escribir_zip(salida):
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+        for ruta, rel in recorrer():
+            if rel.split("/")[0] == ".git" or not nombre_seguro(rel):
+                continue
+            try:
+                z.write(ruta, rel)
+            except OSError:
+                continue
+
+
+def exportar():
+    destino = os.path.join(COPIAS, ".exportar.zip")
+    hijo, lee = como_node(escribir_zip)
+    with lee, open(destino, "wb") as f:
+        while trozo := lee.read(1 << 20):
+            f.write(trozo)
+    _, estado = os.waitpid(hijo, 0)
+    if estado:
+        os.unlink(destino)
+        print("No se han podido leer los archivos del proyecto.")
+        return 1
+    with zipfile.ZipFile(destino) as z:
+        nombres = z.namelist()
+    if not nombres:
+        os.unlink(destino)
+        print("El proyecto no tiene archivos que sacar.")
+        return 1
+    print(f"{len(nombres)} archivo{'' if len(nombres) == 1 else 's'}")
+    bloque("Ejecutables, revísalos antes de abrirlos", [n for n in nombres if n.lower().endswith(EJECUTABLES)])
+    return 0
+
+
+def main():
+    if os.getuid() != 0:
+        print("Solo el entorno puede consultar la actividad")
+        return 1
+    os.umask(0o077)
+    os.chdir("/")
+    if sys.argv[1:] == ["zip"]:
+        return exportar()
+    if sys.argv[1:]:
+        print("Uso: actividad [zip]")
+        return 1
+    cambios()
+    print()
+    conexiones()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

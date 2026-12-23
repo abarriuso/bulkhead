@@ -71,11 +71,13 @@ To uninstall it: *Settings → Apps → Installed apps → bulkhead → Uninstal
 
 1. In the menu, type **N** (*Nuevo proyecto*, new project) and press Enter.
 2. Type a short name, for example `test`.
-3. Press Enter to start an empty project (or paste the address of a GitHub repository).
+3. Press Enter to start an empty project, or paste the address of a GitHub repository (it asks to use the normal network, only in that project).
 4. Choose where its files live (*¿Dónde guardar los archivos?*):
    - **1, inside Docker** (recommended): nothing on your PC is within the agent's reach.
    - **2, a Windows folder, read-only**: the agent reads it at `/entrada` but can't change or delete anything in it; its own work stays inside Docker.
    - **3, a shared Windows folder**: the agent reads and writes it. The least isolated: don't run what the agent leaves there, and don't use Windows git or VS Code on it (git hooks and VS Code tasks would run on your PC unprotected).
+
+   Before the agent sees a folder, bulkhead looks for keys and passwords in it and tells you what it finds. If you only want to hand over a few files, choose **1** and copy them in later with **F** (*Archivos*).
 
    Drive roots, your whole user folder, system folders, the bulkhead folder and another project's folder are refused.
 
@@ -88,6 +90,8 @@ Each project has its own container, with its files kept apart from the others.
 3. Copy the code the page shows and paste it into the black window (right-click to paste).
 
 Each project has its own session: in each new project, Claude Code asks you to sign in the first time.
+
+When you finish: **V** shows what changed and where it tried to connect, **9** goes back to an earlier backup and **F** saves your files as a ZIP in *Downloads*.
 
 **No paid Claude account?** With an NVIDIA graphics card you can use a local model: see [Local model with LM Studio](#local-model-with-lm-studio).
 

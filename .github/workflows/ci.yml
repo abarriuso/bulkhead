@@ -71,7 +71,8 @@ jobs:
   # sin ventanas, y en main se publica en Releases para descargarlo desde el README.
   instalador:
     runs-on: windows-latest
-    needs: windows-powershell
+    # Se publica solo si también pasan las pruebas del entorno.
+    needs: [windows-powershell, build-and-test]
     permissions:
       contents: write
     steps:
@@ -330,9 +331,48 @@ jobs:
           nombre=$(docker exec -u root $c copias listar | head -1 | cut -d'|' -f1)
           docker exec -u root $c copias restaurar "$nombre"
           test "$(docker exec -u node $c cat /workspace/doc/datos.txt)" = importante
+          # Conserva los permisos, y después se pueden seguir haciendo copias aunque el
+          # agente cierre la carpeta.
+          test "$(docker exec -u node $c stat -c %a /workspace/doc/datos.txt)" = 600
+          docker exec -u node $c sh -c 'echo otro > /workspace/otro.txt && chmod 700 /workspace'
+          docker exec -u root $c copias crear | grep -q 'copia creada'
+          # Una copia dañada no borra nada.
+          docker exec -u root $c sh -c 'echo roto > /copias/2020-01-01_000000_manual.tar.gz'
+          ! docker exec -u root $c copias restaurar 2020-01-01_000000_manual || exit 1
+          docker exec -u node $c test -e /workspace/otro.txt
+          docker exec -u root $c rm /copias/2020-01-01_000000_manual.tar.gz
           # Antes de restaurar se guardó el estado anterior, y los nombres raros se rechazan.
           docker exec -u root $c copias listar | grep -q antes-de-restaurar
           ! docker exec -u root $c copias restaurar '../../etc/x' || exit 1
+      - name: Actividad, ZIP y secretos
+        run: |
+          c=bulkhead-workspace-1
+          docker exec -u node -w /workspace $c sh -c 'echo x > "..\\mal.bat"; echo y > "$(printf "a\033[31mb")"; ln -s /etc/passwd enlace; rm otro.txt'
+          docker exec -u node $c curl -s --max-time 5 -o /dev/null https://bloqueado.example || true
+          docker exec -u root $c actividad | tee actividad.txt
+          grep -A2 'Borrados' actividad.txt | grep -q otro.txt
+          sed -n '/Bloqueadas/,$p' actividad.txt | grep -q bloqueado.example
+          # Los nombres que elige el agente no pueden enviar órdenes a la terminal.
+          ! grep -q $'\033' actividad.txt || exit 1
+          docker exec -u root $c actividad zip
+          docker cp $c:/copias/.exportar.zip p.zip
+          python3 -c "import zipfile; n = zipfile.ZipFile('p.zip').namelist(); print(n); assert 'doc/datos.txt' in n and 'enlace' not in n and not any('\\\\' in x for x in n)"
+          docker exec -u root $c rm /copias/.exportar.zip
+          ! docker exec -u node $c actividad || exit 1
+          mkdir -p /tmp/sec/sub /tmp/limpia
+          echo A=1 > /tmp/sec/.env; echo A= > /tmp/sec/.env.example; echo hola > /tmp/limpia/monkey.txt
+          printf 'k = "AKIA%s"\n' ABCDEFGHIJKLMNOP > /tmp/sec/sub/app.py
+          chmod -R a+rX /tmp/sec /tmp/limpia
+          buscar() { docker run --rm --network none --read-only --cap-drop ALL -u node -v "$1:/x:ro" --entrypoint secretos "$(docker inspect -f '{{.Config.Image}}' $c)" /x; }
+          buscar /tmp/sec | tee sec.txt
+          test "$(cut -d'|' -f2 sec.txt | sort | tr '\n' ' ')" = ".env sub/app.py "
+          test -z "$(buscar /tmp/limpia)"
+      - name: Claude Code arranca y pide iniciar sesión
+        run: |
+          # "--version" no basta: una versión nueva puede negarse a arrancar en el contenedor.
+          docker compose exec -T -u node -w /workspace workspace timeout 40 ia claude -p hola 2>&1 | tee claude.txt || true
+          grep -qiE 'log ?in' claude.txt
+          ! grep -qi 'could not start' claude.txt || exit 1
       - name: Solo Claude con red estricta
         run: |
           PROYECTO=estricto FIREWALL_RED=estricta FIREWALL_VSCODE=0 LOCAL_URL=off \
@@ -350,6 +390,35 @@ jobs:
           docker exec -u node $e ia --estado | grep -q '^desactivado|'
           ! docker exec -u node $e ia github || exit 1
           docker rm -f $e
+      - name: Sin conexión y valores no válidos
+        run: |
+          python3 -c "
+          import http.server, json
+          class M(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({'data': [{'id': 'modelo-prueba'}]}).encode())
+          http.server.HTTPServer(('0.0.0.0', 1234), M).serve_forever()" &
+          servidor=$!
+          levantar() {
+            PROYECTO=$1 FIREWALL_RED=$2 FIREWALL_VSCODE=0 LOCAL_URL=http://host.docker.internal:1234 \
+              PUERTO_3000=$3 PUERTO_5173=$(($3 + 1)) PUERTO_8080=$(($3 + 2)) docker compose -p bulkhead-$1 up -d --wait workspace
+          }
+          levantar sinred cerrada 3910
+          s=bulkhead-sinred-workspace-1
+          docker exec -u node $s ia --estado | grep -q '^modelo-prueba|'
+          for web in https://api.anthropic.com https://github.com https://pypi.org; do
+            ! docker exec -u node $s curl -sf --max-time 5 -o /dev/null "$web" || { echo "llega a $web"; exit 1; }
+          done
+          # Ni el usuario del proxy tiene salida, y nadie tiene DNS.
+          ! docker exec -u proxy $s timeout 4 bash -c '</dev/tcp/1.1.1.1/443' || exit 1
+          ! docker exec -u root $s getent hosts api.anthropic.com || exit 1
+          ! docker exec -u node $s ia claude || exit 1
+          # Una errata no abre la red.
+          levantar errata estrict 3920
+          docker exec -u node bulkhead-errata-workspace-1 curl -s --max-time 10 -o /dev/null https://api.anthropic.com
+          ! docker exec -u node bulkhead-errata-workspace-1 curl -sf --max-time 5 -o /dev/null https://github.com || exit 1
+          kill $servidor
+          docker rm -f $s bulkhead-errata-workspace-1
       - name: Carpetas compartidas
         run: |
           mkdir -p /tmp/rw /tmp/ro
@@ -382,7 +451,8 @@ jobs:
           grep -qx 'FIREWALL_RED=estricta' .env
           test "$(stat -c %a .env)" = 600
           # Carpetas que no se pueden compartir, y una que sí.
-          for ruta in / /etc /usr/local/x "$HOME" "$HOME/.ssh" "$HOME/.config/autostart" "$PWD" "$PWD/sub" relativa; do
+          for ruta in / /etc /usr/local/x "$HOME" "$HOME/.ssh" "$HOME/.config/autostart" "$PWD" "$PWD/sub" relativa \
+              /mnt /mnt/c /media/usb /home/otro /home/otro/x "$HOME/.aws" "$HOME/.password-store/x" "$HOME/a:b"; do
             ! ./iniciar.sh --validar-carpeta "$ruta" || { echo "acepta $ruta"; exit 1; }
           done
           ln -s /etc "$HOME/enlace-etc"
@@ -390,6 +460,18 @@ jobs:
           ./iniciar.sh --validar-carpeta "$HOME/bulkhead/web"
           # Que no cambie la configuración de los pasos siguientes.
           rm -f .env "$HOME/enlace-etc"
+      - name: Menús de Linux de principio a fin
+        run: |
+          # En una terminal de verdad: crear, compartir, meter y sacar archivos, borrarlo todo
+          # y restaurar, abrir Claude, cambiar la red, clonar un repositorio y borrar.
+          docker stop bulkhead-workspace-1
+          mkdir -p "$HOME/datos"
+          echo CLAVE=1 > "$HOME/datos/.env"; echo factura > "$HOME/datos/factura.txt"; echo informe > "$HOME/informe final.txt"
+          TERM=xterm-256color python3 pruebas/menu.py pruebas/menu-linux.txt ./iniciar.sh
+          test -z "$(docker volume ls -q | grep -E '^bulkhead-(demo|web)_' || true)"
+          test "$(cat "$HOME/datos/factura.txt")" = factura
+          rm -f .env
+          docker start bulkhead-workspace-1
       # Se publica exactamente la imagen que ha pasado las pruebas, para que
       # iniciar.cmd la descargue en vez de construirla.
       - name: Registros del proxy

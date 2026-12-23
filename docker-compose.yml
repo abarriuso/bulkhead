@@ -27,7 +27,7 @@ services:
       FIREWALL: ${FIREWALL:-on}
       FIREWALL_ALLOW: ${FIREWALL_ALLOW:-}
       # estricta: solo Anthropic (y VS Code con FIREWALL_VSCODE=1). normal: también
-      # GitHub, npm, PyPI y VS Code.
+      # GitHub, npm, PyPI y VS Code. cerrada: nada, solo el modelo local.
       FIREWALL_RED: ${FIREWALL_RED:-normal}
       FIREWALL_VSCODE: ${FIREWALL_VSCODE:-1}
     # Compose avisa de que "mode" no se admite fuera de Swarm, pero con secretos de

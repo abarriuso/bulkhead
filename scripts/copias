@@ -20,6 +20,8 @@ EXCLUIR=(--exclude=./node_modules --exclude=./.venv --exclude='*/node_modules' -
 if [ "$(id -u)" != 0 ]; then echo "Solo el entorno puede gestionar las copias"; exit 1; fi
 como_node() { setpriv --reuid=node --regid=node --init-groups -- "$@"; }
 umask 077
+# El agente puede cerrar /workspace a root (chmod 700): no se trabaja desde ahí.
+cd /
 mkdir -p "$DIR"
 chmod 0700 "$DIR"
 exec 9>"$DIR/.bloqueo"
@@ -44,7 +46,7 @@ crear() {
       return 0
     fi
   fi
-  nombre="$(date +%Y-%m-%d_%H%M%S)_${motivo}"
+  nombre="$(date -u +%Y-%m-%d_%H%M%S)_${motivo}"
   inicio="$(date +%s.%N)"
   tmp="$DIR/.parcial"
   como_node tar -C /workspace "${EXCLUIR[@]}" -czf - . > "$tmp" || st=$?
@@ -72,11 +74,21 @@ restaurar() {
   f="$DIR/$n.tar.gz"
   if [ ! -f "$f" ]; then echo "no existe la copia $n"; exit 1; fi
   # Se aparta antes: la copia del estado actual podría hacer que se borre por antigua.
-  cp "$f" "$tmp"
+  # Y se comprueba que se lee entera: después se borra lo que hay.
+  if ! cp "$f" "$tmp" || ! tar -tzf "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"
+    echo "la copia $n está dañada o no hay espacio: no se ha cambiado nada"
+    exit 1
+  fi
   crear antes-de-restaurar
+  # Una carpeta sin permisos no se podría borrar.
+  como_node chmod -R u+rwX /workspace 2>/dev/null || true
   # Todo fuera salvo las dependencias de primer nivel, que no van en las copias.
   como_node find /workspace -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .venv -exec rm -rf {} +
-  como_node tar -C /workspace -xzf - < "$tmp"
+  if ! como_node tar -C /workspace -xpzf - < "$tmp"; then
+    echo "la restauración no ha terminado (¿falta espacio?). El estado anterior está en la copia «antes-de-restaurar»"
+    exit 1
+  fi
   rm -f "$tmp"
   echo "proyecto restaurado a la copia $n"
 }

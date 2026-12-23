@@ -234,6 +234,9 @@ function CarpetaPeligrosa($ruta, $proyecto) {
     if ((Dentro $r $repo) -or (Dentro $repo $r)) { return "es o contiene la carpeta de bulkhead: el agente podría cambiar el propio lanzador" }
     $perfil = Normal $env:USERPROFILE
     if (Dentro $perfil $r) { return "contiene tu carpeta personal entera" }
+    # .ssh, .aws, .gnupg...: las carpetas personales que empiezan por punto guardan claves.
+    if ($r.StartsWith("$perfil\.", [StringComparison]::OrdinalIgnoreCase)) { return "es una carpeta de configuración, donde los programas guardan claves" }
+    if ((Dentro $r (Split-Path $perfil -Parent)) -and -not (Dentro $r $perfil)) { return "es la carpeta personal de otro usuario" }
     $sistema = @($env:windir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, $env:APPDATA, $env:LOCALAPPDATA,
         (Join-Path $perfil ".ssh"), (Join-Path $perfil ".docker"), (Join-Path $perfil ".config"), (Join-Path $perfil ".claude"),
         [Environment]::GetFolderPath("Startup")) | Where-Object { $_ } | ForEach-Object { Normal $_ }
@@ -318,6 +321,8 @@ function ElegirCarpeta($nombre, $modo) {
     } else {
         New-Item -ItemType Directory -Force -Path $c | Out-Null
     }
+    Write-Host ""
+    if (@(Get-ChildItem -LiteralPath $c -Force -ErrorAction SilentlyContinue).Count -gt 0 -and -not (RevisarSecretos $c)) { return $false }
     New-Item -ItemType Directory -Force $DirProyectos | Out-Null
     [IO.File]::WriteAllText((Join-Path $DirProyectos "$nombre.carpeta"), "$c`n$modo`n", $utf8)
     Ok "Carpeta compartida ($(if ($modo -eq 'lectura') { 'solo lectura' } else { 'lectura y escritura' })): $c"
@@ -325,6 +330,7 @@ function ElegirCarpeta($nombre, $modo) {
 }
 
 function Encender($p) {
+    $env:FIREWALL_RED = RedDe $p
     # Carpeta de Windows compartida o, si no, el volumen de Docker del proyecto.
     $carpeta = CarpetaDe $p
     if ($carpeta) {
@@ -395,9 +401,15 @@ function MenuCopias($p) {
         if ($lista.Count -eq 0) { Nota "Todavía no hay ninguna copia." }
         for ($i = 0; $i -lt $lista.Count; $i++) {
             $nombre, $tam = $lista[$i] -split '\|'
-            $fecha = $nombre -replace '^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})_(.*)$', '$3/$2/$1  $4:$5   ($7)'
+            $fecha = $nombre
+            # El nombre lleva la hora UTC.
+            if ($nombre -match '^(\d{4}-\d{2}-\d{2}_\d{6})_(.*)$') {
+                $motivo = $Matches[2]
+                $utc = [datetime]::ParseExact($Matches[1], "yyyy-MM-dd_HHmmss", [Globalization.CultureInfo]::InvariantCulture)
+                $fecha = "{0}   ({1})" -f [datetime]::SpecifyKind($utc, "Utc").ToLocalTime().ToString("dd'/'MM'/'yyyy  HH':'mm"), $motivo
+            }
             Write-Host "     $($i + 1)  " -ForegroundColor Cyan -NoNewline
-            Write-Host $fecha.PadRight(40) -NoNewline
+            Write-Host $fecha.PadRight(44) -NoNewline
             Write-Host $tam -ForegroundColor DarkGray
         }
         Write-Host ""
@@ -429,6 +441,214 @@ function MenuCopias($p) {
             Esperar-Tecla "Opción no válida: '$op'" "Escribe el número de una copia, C o 0."
         }
     }
+}
+
+# ─── Red de cada proyecto ─────────────────────────────────────────────────────
+# "<nombre>.red" guarda la elección propia del proyecto; sin ese archivo usa la general
+# (.env). "cerrada" es sin internet: solo tiene sentido con un modelo local.
+
+$NombreRed = @{
+    estricta = "estricta: solo Anthropic"
+    normal   = "normal: Anthropic, GitHub, npm y PyPI"
+    cerrada  = "sin conexión: no sale nada, ni siquiera a Anthropic"
+}
+
+function RedDe($p) {
+    $f = Join-Path $DirProyectos "$p.red"
+    if (Test-Path -LiteralPath $f) {
+        $r = ([IO.File]::ReadAllText($f, $utf8)).Trim()
+        if ($NombreRed.ContainsKey($r)) { return $r }
+        return "estricta"
+    }
+    return $script:Red
+}
+
+function FijarRed($p, $red) {
+    New-Item -ItemType Directory -Force $DirProyectos | Out-Null
+    [IO.File]::WriteAllText((Join-Path $DirProyectos "$p.red"), "$red`n", $utf8)
+}
+
+function MenuRed($p) {
+    Banner
+    Paso "INTERNET DEL PROYECTO $p"
+    Nota "Ahora: $($NombreRed[(RedDe $p)])"
+    Nota "El cambio es solo para este proyecto."
+    Write-Host ""
+    Opcion 1 "Estricta"     "Solo Anthropic. Sin GitHub, npm ni PyPI"
+    Opcion 2 "Normal"       "También GitHub, npm y PyPI, para instalar dependencias y subir código"
+    if (Usa "local") { Opcion 3 "Sin conexión" "No sale nada. Solo funciona tu modelo local, no Claude" }
+    Opcion 0 "Volver"       ""
+    Write-Host ""
+    $op = Leer "   Elige una opción y pulsa Enter"
+    if ($null -eq $op) { exit 0 }
+    $nueva = switch ($op.Trim()) { "1" { "estricta" } "2" { "normal" } "3" { if (Usa "local") { "cerrada" } } }
+    if (-not $nueva -or $nueva -eq (RedDe $p)) { return $true }
+    Write-Host ""
+    Aviso "Se reinicia el proyecto: guarda y cierra antes lo que tengas abierto en él"
+    Nota "Los archivos y las conversaciones se conservan (para seguir: ia claude -c)."
+    $r = Leer "   ¿Cambiar? (S/n)"
+    if ($null -eq $r) { exit 0 }
+    if ($r.Trim() -match '^[nN]') { return $true }
+    FijarRed $p $nueva
+    Write-Host ""
+    return (Encender $p)
+}
+
+# Proyectos encendidos con una red o un acceso al PC distintos de los elegidos ahora.
+function SinAplicar {
+    $vscode = if (Usa "vscode") { "1" } else { "0" }
+    foreach ($pr in @(Proyectos | Where-Object { $_.Encendido })) {
+        $e = @(Dock inspect --format '{{range .Config.Env}}{{println .}}{{end}}' (Contenedor $pr.Nombre))
+        if ($e.Count -eq 0) { continue }
+        if ($e -notcontains "FIREWALL_RED=$(RedDe $pr.Nombre)" -or $e -notcontains "LOCAL_URL=$UrlLocal" -or $e -notcontains "FIREWALL_VSCODE=$vscode") { $pr.Nombre }
+    }
+}
+
+# Un cambio de red no vale para un proyecto encendido hasta que se reinicia: se avisa.
+function AplicarAhora {
+    $lista = @(SinAplicar)
+    if ($lista.Count -eq 0) { return }
+    Write-Host ""
+    Aviso "Siguen con la configuración anterior: $($lista -join ', ')"
+    Nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en"
+    Nota "ellos; los archivos y las conversaciones se conservan."
+    $r = Leer "   ¿Reiniciarlos ahora? (S/n)"
+    if ($null -eq $r) { exit 0 }
+    if ($r.Trim() -match '^[nN]') { Nota "Se aplicará cuando vuelvas a abrir cada proyecto."; Start-Sleep -Seconds 2; return }
+    foreach ($p in $lista) { if (-not (Encender $p)) { Esperar-Tecla "No se pudo reiniciar $p" "Revisa los mensajes de arriba." } }
+}
+
+# ─── Secretos ─────────────────────────────────────────────────────────────────
+
+# Antes de que un agente vea una carpeta o un archivo: busca claves y contraseñas en un
+# contenedor aparte, sin red y en solo lectura (scripts/secretos). $false = no seguir.
+function RevisarSecretos($ruta) {
+    $destino = if (Test-Path -LiteralPath $ruta -PathType Container) { "/x" } else { "/x/" + (Split-Path $ruta -Leaf) }
+    Write-Host "         Buscando claves y contraseñas..." -ForegroundColor DarkGray -NoNewline
+    $salida = @(Dock run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -u node -v "${ruta}:${destino}:ro" --entrypoint secretos (Imagen) /x)
+    $codigo = $LASTEXITCODE
+    Limpiar
+    $avisos = @($salida | Where-Object { $_ -match '\|' })
+    if ($codigo -eq 0 -and $avisos.Count -eq 0) {
+        Ok "No se han encontrado claves ni contraseñas conocidas"
+        Nota "Es una ayuda, no una garantía: no reconoce datos personales. Échale un vistazo tú."
+        return $true
+    }
+    if ($avisos.Count -gt 0) {
+        Aviso "Hay $($avisos.Count) archivo(s) que parecen secretos, y el agente podría leerlos:"
+        foreach ($a in ($avisos | Select-Object -First 10)) { $m, $f = $a -split '\|', 2; Nota "- $f  ($m)" }
+        if ($avisos.Count -gt 10) { Nota "- ... y $($avisos.Count - 10) más" }
+        Nota "Lo mejor es sacarlos de ahí antes de seguir."
+    }
+    if ($codigo -eq 3) { Aviso "No se ha revisado todo: la carpeta es muy grande o tiene archivos que no se pueden leer" }
+    elseif ($codigo -ne 0) { Aviso "No se ha podido revisar si hay claves o contraseñas" }
+    $r = Leer "   ¿Seguir igualmente? (s/N)"
+    if ($null -eq $r) { exit 0 }
+    return ($r.Trim() -match '^[sS]')
+}
+
+# ─── Meter y sacar archivos ───────────────────────────────────────────────────
+
+function MenuArchivos($p) {
+    while ($true) {
+        Banner
+        Paso "ARCHIVOS DEL PROYECTO $p"
+        Nota "Copia archivos entre tu PC y el proyecto sin compartir ninguna carpeta."
+        Write-Host ""
+        Opcion 1 "Meter en el proyecto" "Copia un archivo o una carpeta de tu PC. El original no se toca"
+        Opcion 2 "Sacar del proyecto"   "Guarda todo en un ZIP en tu carpeta Descargas"
+        Opcion 0 "Volver"               ""
+        Write-Host ""
+        $op = Leer "   Elige una opción y pulsa Enter"
+        if ($null -eq $op) { exit 0 }
+        switch ($op.Trim()) {
+            "1" { MeterArchivos $p }
+            "2" { SacarArchivos $p }
+            { $_ -in "", "0" } { return }
+            default { Esperar-Tecla "Opción no válida: '$op'" "Escribe 1, 2 o 0." }
+        }
+    }
+}
+
+function MeterArchivos($p) {
+    Write-Host ""
+    Nota "Escribe la ruta o arrastra el archivo o la carpeta a esta ventana."
+    $ruta = Leer "   Archivo o carpeta (Enter para cancelar)"
+    if ($null -eq $ruta) { exit 0 }
+    $ruta = $ruta.Trim().Trim('"')
+    if (-not $ruta) { return }
+    $ruta = Normal $ruta
+    if (-not $ruta -or -not (Test-Path -LiteralPath $ruta)) { Esperar-Tecla "No existe" "$ruta"; return }
+    if (Test-Path -LiteralPath $ruta -PathType Container) {
+        $motivo = CarpetaPeligrosa $ruta $p
+        if ($motivo) { Esperar-Tecla "No se puede copiar esa carpeta" "Motivo: $motivo"; return }
+    }
+    Write-Host ""
+    if (-not (RevisarSecretos $ruta)) { return }
+    $c = Contenedor $p
+    $nombre = Split-Path $ruta -Leaf
+    $tmp = "/tmp/meter-" + [guid]::NewGuid().ToString("N")
+    Dock exec -u node $c test -e "/workspace/$nombre" | Out-Null
+    if ($LASTEXITCODE -eq 0) { Esperar-Tecla "El proyecto ya tiene '$nombre'" "Cámbiale el nombre y vuelve a intentarlo: así no se pierde lo que hay."; return }
+    Dock cp $ruta "${c}:$tmp" | Out-Null
+    $bien = $LASTEXITCODE -eq 0
+    if ($bien) {
+        # Lo copiado es de root: el agente necesita su propia copia para poder cambiarla.
+        Dock exec -u node $c cp -r $tmp "/workspace/$nombre" | Out-Null
+        $bien = $LASTEXITCODE -eq 0
+    }
+    Dock exec -u root $c rm -rf $tmp | Out-Null
+    if ($bien) { Ok "Copiado en el proyecto: $nombre"; Start-Sleep -Seconds 2 }
+    else { Esperar-Tecla "No se pudo copiar" "Comprueba que el archivo no esté abierto en otro programa y que haya espacio en el disco." }
+}
+
+function SacarArchivos($p) {
+    $c = Contenedor $p
+    Write-Host ""
+    Nota "Preparando el ZIP (sin .git, node_modules ni .venv)..."
+    $salida = @(Dock exec -u root $c actividad zip)
+    if ($LASTEXITCODE -ne 0) { Esperar-Tecla "No se pudo crear el ZIP" $salida; return }
+    $descargas = Join-Path $env:USERPROFILE "Downloads"
+    if (-not (Test-Path $descargas)) { $descargas = $env:USERPROFILE }
+    $zip = Join-Path $descargas ("bulkhead-{0}-{1}.zip" -f $p, (Get-Date -Format "yyyyMMdd-HHmmss"))
+    Dock cp "${c}:/copias/.exportar.zip" $zip | Out-Null
+    $bien = $LASTEXITCODE -eq 0
+    Dock exec -u root $c rm -f /copias/.exportar.zip | Out-Null
+    if (-not $bien) { Esperar-Tecla "No se pudo guardar el ZIP" $zip; return }
+    # Como si viniera de internet: Windows avisa antes de ejecutar algo que salga de él.
+    try { Set-Content -LiteralPath $zip -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" -ErrorAction Stop } catch { }
+    Ok "Guardado: $zip"
+    foreach ($l in $salida) { Nota $l }
+    Start-Process explorer.exe "/select,`"$zip`""
+    Write-Host ""
+    Leer "   Pulsa Enter para continuar" | Out-Null
+}
+
+function VerActividad($p) {
+    Banner
+    Paso "ACTIVIDAD DEL PROYECTO $p"
+    Nota "Qué archivos han cambiado y a dónde se ha intentado conectar."
+    Write-Host ""
+    # Hora local en formato POSIX (signo al revés): la imagen no tiene zonas horarias.
+    $d = [TimeZoneInfo]::Local.GetUtcOffset([datetime]::Now)
+    $tz = "LOC{0}{1:00}:{2:00}" -f $(if ($d.Ticks -lt 0) { "+" } else { "-" }), [Math]::Abs($d.Hours), [Math]::Abs($d.Minutes)
+    Dock exec -u root -e "TZ=$tz" (Contenedor $p) actividad | ForEach-Object { Write-Host "     $_" }
+    Write-Host ""
+    Nota "¿Algo que no esperabas? Con la opción 9 vuelves a una copia anterior."
+    Write-Host ""
+    Leer "   Pulsa Enter para volver al menú" | Out-Null
+}
+
+# Versión publicada más nueva que esta, o $null. Solo consulta un número en GitHub, sin
+# enviar nada. AVISAR_VERSION=no en .env lo desactiva.
+function VersionNueva {
+    if ((LeerEnv "AVISAR_VERSION") -eq "no") { return $null }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $t = (Invoke-RestMethod -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop "https://api.github.com/repos/abarriuso/bulkhead/releases/latest").tag_name
+        if ($t -match '^v(\d+)$' -and [int]$Matches[1] -gt [int]$VersionImagen) { return $Matches[1] }
+    } catch { }
+    return $null
 }
 
 function Abrir($p, $titulo, [string[]]$comando) {
@@ -495,7 +715,8 @@ function MenuProyecto($p) {
         $gh     = if ($estado.Count -ge 3 -and $estado[2]) { $estado[2] } else { "" }
         $hayModelo = $modelo -notin @("sin servidor", "sin modelo cargado", "desconocido", "desactivado")
         $hayApi = $api -eq "configurada"
-        $claude = Usa "claude"
+        $redP = RedDe $p
+        $claude = (Usa "claude") -and $redP -ne "cerrada"
         $local = Usa "local"
         $carpeta = CarpetaDe $p
 
@@ -513,9 +734,8 @@ function MenuProyecto($p) {
         Write-Host ("http://localhost:{0}   :{1}   :{2}" -f $pu[0], $pu[1], $pu[2])
         Nota "        (dentro del proyecto son los puertos 3000, 5173 y 8080)"
         Write-Host "   Internet        " -ForegroundColor DarkGray -NoNewline
-        if (RedEstricta) { Write-Host "estricta: solo Anthropic" -ForegroundColor Green }
-        else { Write-Host "normal: Anthropic, GitHub, npm y PyPI" -ForegroundColor Yellow }
-        if (-not (RedEstricta)) {
+        Write-Host "$($NombreRed[$redP]) (opción I)" -ForegroundColor $(if ($redP -eq "normal") { "Yellow" } else { "Green" })
+        if ($redP -eq "normal") {
             Write-Host "   GitHub          " -ForegroundColor DarkGray -NoNewline
             if ($gh) { Write-Host "conectado como $gh" -ForegroundColor Green } else { Write-Host "sin conectar (opción 6)" -ForegroundColor DarkGray }
         }
@@ -542,8 +762,12 @@ function MenuProyecto($p) {
         Seccion "HERRAMIENTAS"
         Opcion 4 "Terminal"             "Línea de comandos del proyecto: git, gh, npm, python..."
         if (Usa "vscode") { Opcion 5 "VS Code" "Abre el proyecto en el editor" }
-        if (-not (RedEstricta)) { Opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios" }
+        if ($redP -eq "normal") { Opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios" }
+        Opcion "F" "Archivos"           "Mete archivos de tu PC en el proyecto, o sácalos"
+        Seccion "CONTROL"
         Opcion 9 "Copias de seguridad"  "Vuelve a como estaba el proyecto antes de una sesión"
+        Opcion "V" "Ver actividad"      "Archivos cambiados y conexiones, también las bloqueadas"
+        Opcion "I" "Internet"           "A dónde puede conectarse este proyecto"
         if ($claude -or $local) {
             Seccion "AVANZADO"
             if ($claude) { Opcion 7 "Claude Code con API" "Pago por uso. Necesita ANTHROPIC_API_KEY en .env" }
@@ -559,7 +783,7 @@ function MenuProyecto($p) {
 
         $op = $op.Trim()
         # Las opciones de lo que no se usa no están en el menú.
-        if (($op -in "1", "2", "7" -and -not $claude) -or ($op -in "3", "8" -and -not $local) -or ($op -eq "5" -and -not (Usa "vscode")) -or ($op -eq "6" -and (RedEstricta))) {
+        if (($op -in "1", "2", "7" -and -not $claude) -or ($op -in "3", "8" -and -not $local) -or ($op -eq "5" -and -not (Usa "vscode")) -or ($op -eq "6" -and $redP -ne "normal")) {
             $op = "?$op"
         }
         switch ($op) {
@@ -589,8 +813,11 @@ function MenuProyecto($p) {
                 Leer "   Pulsa Enter para volver al menú" | Out-Null
             }
             "9" { MenuCopias $p }
+            "F" { MenuArchivos $p }
+            "V" { VerActividad $p }
+            "I" { if (-not (MenuRed $p)) { Esperar-Tecla "No se pudo reiniciar el proyecto $p" "Revisa los mensajes de arriba."; return } }
             "0" { return }
-            default { Esperar-Tecla "Opción no válida: '$($op.TrimStart('?'))'" "Escribe uno de los números del menú y pulsa Enter." }
+            default { Esperar-Tecla "Opción no válida: '$($op.TrimStart('?'))'" "Escribe un número o una letra del menú y pulsa Enter." }
         }
     }
 }
@@ -617,15 +844,20 @@ function NuevoProyecto {
 
     Write-Host ""
     $url = ""
-    if (RedEstricta) {
-        Nota "Con la salida a internet estricta no se puede partir de un repositorio de GitHub."
-        Nota "Para trabajar sobre tus archivos, compártelos en solo lectura (opción 2 de abajo)."
-    } else {
-        Nota "¿Partes de un repositorio que ya existe? Pega su dirección"
-        Nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
-        $url = Leer "   Repositorio"
-        if ($null -eq $url) { exit 0 }
-        $url = $url.Trim()
+    Nota "¿Partes de un repositorio que ya existe? Pega su dirección"
+    Nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
+    $url = Leer "   Repositorio"
+    if ($null -eq $url) { exit 0 }
+    $url = $url.Trim()
+    $redPropia = ""
+    if ($url -and (RedEstricta)) {
+        Write-Host ""
+        Aviso "Para descargarlo, este proyecto necesita internet normal (GitHub, npm y PyPI)"
+        Nota "Solo cambia en este proyecto. Puedes volver a estricta después, con la opción I."
+        $r = Leer "   ¿Usar internet normal en este proyecto? (S/n)"
+        if ($null -eq $r) { exit 0 }
+        if ($r.Trim() -match '^[nN]') { return }
+        $redPropia = "normal"
     }
 
     Seccion "¿DÓNDE GUARDAR LOS ARCHIVOS?"
@@ -641,8 +873,9 @@ function NuevoProyecto {
     }
     Write-Host ""
 
+    if ($redPropia) { FijarRed $nombre $redPropia }
     if (-not (Encender $nombre)) {
-        Remove-Item -LiteralPath (Join-Path $DirProyectos "$nombre.carpeta") -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $DirProyectos "$nombre.carpeta"), (Join-Path $DirProyectos "$nombre.red") -ErrorAction SilentlyContinue
         Esperar-Tecla "No se pudo crear el proyecto" "Revisa los mensajes de arriba."
         return
     }
@@ -697,7 +930,7 @@ function BorrarProyecto($lista) {
     Dock volume rm "$(NombreCompose $p)_entrada" | Out-Null
     Dock volume rm "$(NombreCompose $p)_copias" | Out-Null
     $carpeta = CarpetaDe $p
-    Remove-Item -LiteralPath (Join-Path $DirProyectos "$p.carpeta") -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $DirProyectos "$p.carpeta"), (Join-Path $DirProyectos "$p.red") -ErrorAction SilentlyContinue
     Ok "Proyecto $p borrado"
     if ($carpeta) { Nota "La carpeta compartida $carpeta no se ha tocado: bórrala tú si ya no la quieres." }
     Start-Sleep -Seconds 2
@@ -777,6 +1010,11 @@ function Actualizar {
 function MenuProyectos {
     while ($true) {
         Banner
+        if ($script:Nueva) {
+            Write-Host ""
+            Aviso "Hay una versión nueva de bulkhead ($script:Nueva; tienes la $VersionImagen)"
+            Nota "Descárgala e instálala encima: https://github.com/abarriuso/bulkhead/releases/latest"
+        }
         $lista = @(Proyectos)
         Seccion "TUS PROYECTOS"
         if ($lista.Count -eq 0) {
@@ -794,7 +1032,7 @@ function MenuProyectos {
             }
         }
         Write-Host ""
-        Opcion "N" "Nuevo proyecto"       "Vacío o a partir de un repositorio de GitHub"
+        Opcion "N" "Nuevo proyecto"       "Vacío, de un repositorio o con una carpeta tuya"
         Opcion "B" "Borrar un proyecto"   "Avisa si hay cambios sin subir a GitHub"
         if (Usa "chat") { Opcion "W" "Open WebUI" "Chat con tu modelo local en el navegador" }
         Opcion "R" "Qué uso y requisitos" "Cambia lo que usas y mira qué falta por instalar"
@@ -815,7 +1053,7 @@ function MenuProyectos {
             "N" { NuevoProyecto }
             "B" { if ($lista.Count -gt 0) { BorrarProyecto $lista } else { Esperar-Tecla "No hay proyectos que borrar" "" } }
             "W" { if (Usa "chat") { AbrirOpenWebUI } else { Esperar-Tecla "El chat en el navegador no está activado" "Actívalo con la opción R." } }
-            "R" { [void](PantallaRequisitos -Siempre); PrepararDocker }
+            "R" { [void](PantallaRequisitos -Siempre); PrepararDocker; AplicarAhora }
             "A" { Actualizar }
             "P" { PararTodo; return }
             "0" {
@@ -1375,4 +1613,6 @@ if (-not (PantallaRequisitos)) {
     exit 0
 }
 PrepararDocker
+$script:Nueva = VersionNueva
+AplicarAhora
 MenuProyectos

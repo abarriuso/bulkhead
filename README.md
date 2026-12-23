@@ -10,11 +10,11 @@ AI on Windows without giving it access to the rest of your computer: **Claude Co
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/img/menu-projects.png" alt="The launcher, in Spanish: a list of projects, which ones are running and at what address, and the options to create, delete, update or shut down"><br><b>Your projects</b>: one container each, with its own ports</td>
-    <td width="50%" valign="top"><img src="docs/img/menu-project.png" alt="The menu of a project, in Spanish: Claude Code, autonomous Claude Code, OpenCode with a local model, terminal, VS Code and GitHub"><br><b>Inside a project</b>: Claude Code, a local model, a terminal or VS Code</td>
+    <td width="50%" valign="top"><img src="docs/img/menu-project.png" alt="The menu of a project, in Spanish: Claude Code, autonomous Claude Code, OpenCode with a local model, terminal, VS Code, files, backups, activity and internet access"><br><b>Inside a project</b>: your agents, your files, backups, and what each session did</td>
   </tr>
 </table>
 
-<sub>The launcher's menus (in Spanish), with three example projects in Docker.</sub>
+<sub>The launcher's menus (in Spanish), with three example projects in Docker. The Linux version is shown; on Windows they're the same.</sub>
 
 ## Versions
 
@@ -35,8 +35,10 @@ To use it on your own PC.
 - Local models on your NVIDIA GPU, served by LM Studio or llama.cpp. Used with:
   - OpenCode: an agent inside the project
   - Open WebUI: a chat in the browser
-- Outbound firewall: a proxy that only lets allowed domains through
-- `iniciar.cmd`: checks the installation and opens a menu
+- Outbound firewall per project: only Anthropic, also GitHub, npm and PyPI, or nothing at all
+- Automatic backups the agent can't touch, and a summary of what it changed and where it tried to connect
+- Your folders only if you want, read-only or shared, after checking them for keys and passwords
+- A menu that checks what's missing and helps you install it
 - VS Code connected to the project
 
 **Limitations**
@@ -86,9 +88,9 @@ Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
 | Mode | Status | What leaves your computer | Sensitive data |
 |---|---|---|---|
-| **Connected**: Claude Code | Available | Your code and your prompts go to Anthropic, which handles them under your account's terms. The agent can also push to GitHub and download from npm and PyPI | Better not |
-| **Local model**: with OpenCode or Open WebUI | Available | Your prompts stay on your computer. But the project's container can still connect to GitHub, npm and PyPI, and llama.cpp downloads models from Hugging Face | With care |
-| **Offline**: local model, no network | In development | Nothing goes over the network | The safest option, within the [limits](#what-it-protects-and-what-it-doesnt) below |
+| **Connected**: Claude Code | Available | Your code and your prompts go to Anthropic, which handles them under your account's terms. With the strict network (the default), nowhere else; with the normal one, the agent can also push to GitHub and download from npm and PyPI | Better not |
+| **Local model**: with OpenCode or Open WebUI | Available | Your prompts stay on your computer. But the project's container can still connect to Anthropic and, with the normal network, to GitHub, npm and PyPI, and llama.cpp downloads models from Hugging Face | With care |
+| **Offline**: local model, no network | Available | Nothing leaves the project: only your local model answers. Chosen per project with option **I** | The safest option, within the [limits](#what-it-protects-and-what-it-doesnt) below |
 
 > [!WARNING]
 > While the environment is connected to the internet, better not handle sensitive data: other people's personal data, company secrets, production credentials or customer information. The firewall limits where the agent can connect, but it doesn't stop it from sending data to the allowed destinations.
@@ -115,6 +117,7 @@ Planned design for the server version. It isn't released yet.
 | The agent connecting anywhere | Yes | It only goes out through a proxy that filters by domain, even behind shared CDNs. See [limitations](#limitations) |
 | The environment starting without the firewall | Yes | If it isn't applied, the container doesn't start |
 | The agent getting administrator rights | Yes | It runs as an unprivileged user and can't escalate |
+| Keys or passwords ending up in front of the agent | Partly | Before sharing a folder or copying files in, bulkhead looks for known keys, tokens and password files and warns you. It doesn't recognise personal data or passwords written any which way |
 | A repository changing the agents' rules | Mostly | Claude Code and OpenCode ship with policies the repository can't change: no permissions, hooks or plugins. It can still give the agent instructions in its `CLAUDE.md`. See the [manual](MANUAL.md#10-security) |
 | The agent breaking its own project | Mostly | Before each session `iniciar.cmd` takes a copy of the project into a volume the agent can't read or delete (option 9 restores it). Dependencies (`node_modules`, `.venv`) aren't copied |
 | Data leaving through an allowed destination | Mostly | With the **strict** network (the default) the only destination is Anthropic, which already gets your prompts and code. With the **normal** network, an agent tricked by instructions hidden in a file or a web page could send data to GitHub or npm |
