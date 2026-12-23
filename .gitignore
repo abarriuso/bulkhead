@@ -1,3 +1,8 @@
 .env
 *.log
 .DS_Store
+proyectos/
+dist/
+instalador/bulkhead.png
+
+salida-menu/

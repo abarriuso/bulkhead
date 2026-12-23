@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim
 
 # Versión de la imagen. iniciar.ps1 la compara con la suya y, si no coincide,
 # descarga o reconstruye la imagen. Súbela cuando cambie algo de esta imagen.
-LABEL bulkhead.version="8"
+LABEL bulkhead.version="9"
 LABEL org.opencontainers.image.source="https://github.com/abarriuso/bulkhead"
 
 RUN apt-get update \
@@ -19,9 +19,9 @@ RUN apt-get update \
 RUN npm install -g @anthropic-ai/claude-code opencode-ai \
  && npm cache clean --force
 
-COPY scripts/ia scripts/entrypoint.sh scripts/firewall.sh /usr/local/bin/
+COPY scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias scripts/actividad scripts/secretos /usr/local/bin/
 COPY plantillas/ /usr/local/share/bulkhead/
-RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh \
+RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh /usr/local/bin/copias /usr/local/bin/actividad /usr/local/bin/secretos \
       /usr/local/share/bulkhead/* \
  && chmod +x /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/bin/firewall.sh \
  && mkdir -p /etc/claude-code /etc/opencode \
@@ -31,7 +31,9 @@ RUN sed -i 's/\r$//' /usr/local/bin/ia /usr/local/bin/entrypoint.sh /usr/local/b
  && mkdir -p /workspace && chown node:node /workspace \
  && install -d -o root -g proxy -m 2750 /etc/bulkhead-proxy \
  && install -d -o proxy -g proxy -m 0750 /var/lib/bulkhead-proxy \
- && install -d -o proxy -g proxy -m 0755 /var/log/bulkhead-proxy
+ && install -d -o proxy -g proxy -m 0755 /var/log/bulkhead-proxy \
+ && chmod 0700 /usr/local/bin/copias /usr/local/bin/actividad && chmod 0755 /usr/local/bin/secretos \
+ && install -d -o root -g root -m 0700 /copias
 
 # OpenCode no carga la configuración, los agentes ni los plugins que traiga el
 # repositorio: podrían saltarse /etc/opencode/opencode.json o ejecutar código al abrirlo.

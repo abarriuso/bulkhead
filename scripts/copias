@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Copias de seguridad de /workspace en /copias, un volumen propio de cada proyecto.
+# Solo root las crea, lista y restaura (iniciar.ps1 lo llama con "docker exec -u root"):
+# /copias es de root con permisos 0700, así que el agente (usuario node, sin forma de
+# pasar a root) no puede leerlas, cambiarlas ni borrarlas.
+# tar se ejecuta como node: en este contenedor root no tiene CAP_DAC_OVERRIDE y no
+# podría leer los archivos privados del proyecto. Lo que escribe lo guarda root.
+#
+#   copias crear [motivo]     copia si hay cambios desde la última
+#   copias listar             nombre|tamaño, de la más nueva a la más antigua
+#   copias restaurar <nombre> deja /workspace como en esa copia (antes copia el estado actual)
+
+DIR=/copias
+MAX="${COPIAS_MAX:-15}"
+# Las dependencias se reinstalan y ocupan mucho: no van en las copias.
+EXCLUIR=(--exclude=./node_modules --exclude=./.venv --exclude='*/node_modules' --exclude='*/.venv' --exclude='*/__pycache__')
+
+if [ "$(id -u)" != 0 ]; then echo "Solo el entorno puede gestionar las copias"; exit 1; fi
+como_node() { setpriv --reuid=node --regid=node --init-groups -- "$@"; }
+umask 077
+# El agente puede cerrar /workspace a root (chmod 700): no se trabaja desde ahí.
+cd /
+mkdir -p "$DIR"
+chmod 0700 "$DIR"
+exec 9>"$DIR/.bloqueo"
+flock 9
+
+ultima() { find "$DIR" -maxdepth 1 -name '*.tar.gz' -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-; }
+
+crear() {
+  local motivo="${1:-sesion}" ref nombre tmp st=0 u inicio
+  if ! [[ $motivo =~ ^[a-z-]+$ ]]; then echo "motivo no válido"; exit 1; fi
+  u="$(ultima)"
+  if [ -z "$(como_node find /workspace -mindepth 1 -print -quit 2>/dev/null)" ]; then
+    echo "el proyecto está vacío: no hay nada que copiar"
+    return 0
+  fi
+  if [ "$motivo" = sesion ] && [ -n "$u" ] && [ -s "$DIR/.inicio" ]; then
+    # Cambios desde que empezó la última copia. Al borrar un archivo cambia la fecha de
+    # su carpeta: también se detecta.
+    ref="$(cat "$DIR/.inicio")"
+    if [ -z "$(como_node find /workspace -newermt "@$ref" -print -quit 2>/dev/null)" ]; then
+      echo "sin cambios desde la última copia"
+      return 0
+    fi
+  fi
+  nombre="$(date -u +%Y-%m-%d_%H%M%S)_${motivo}"
+  inicio="$(date +%s.%N)"
+  tmp="$DIR/.parcial"
+  como_node tar -C /workspace "${EXCLUIR[@]}" -czf - . > "$tmp" || st=$?
+  # 1 = algún archivo cambió mientras se copiaba: la copia vale igualmente.
+  if [ "$st" -gt 1 ]; then
+    rm -f "$tmp"
+    echo "no se pudo hacer la copia (tar terminó con $st)"
+    exit 1
+  fi
+  mv "$tmp" "$DIR/$nombre.tar.gz"
+  echo "$inicio" > "$DIR/.inicio"
+  echo "copia creada: $nombre ($(du -h "$DIR/$nombre.tar.gz" | cut -f1))"
+  find "$DIR" -maxdepth 1 -name '*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +"$((MAX + 1))" \
+    | cut -d' ' -f2- | while IFS= read -r f; do rm -f "$f"; done
+}
+
+listar() {
+  find "$DIR" -maxdepth 1 -name '*.tar.gz' -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2- \
+    | while IFS= read -r f; do printf '%s|%s\n' "$(basename "$f" .tar.gz)" "$(du -h "$f" | cut -f1)"; done
+}
+
+restaurar() {
+  local n="${1:-}" f tmp="$DIR/.restaurar"
+  if ! [[ $n =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}_[a-z-]+$ ]]; then echo "nombre de copia no válido"; exit 1; fi
+  f="$DIR/$n.tar.gz"
+  if [ ! -f "$f" ]; then echo "no existe la copia $n"; exit 1; fi
+  # Se aparta antes: la copia del estado actual podría hacer que se borre por antigua.
+  # Y se comprueba que se lee entera: después se borra lo que hay.
+  if ! cp "$f" "$tmp" || ! tar -tzf "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"
+    echo "la copia $n está dañada o no hay espacio: no se ha cambiado nada"
+    exit 1
+  fi
+  crear antes-de-restaurar
+  # Una carpeta sin permisos no se podría borrar.
+  como_node chmod -R u+rwX /workspace 2>/dev/null || true
+  # Todo fuera salvo las dependencias de primer nivel, que no van en las copias.
+  como_node find /workspace -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .venv -exec rm -rf {} +
+  if ! como_node tar -C /workspace -xpzf - < "$tmp"; then
+    echo "la restauración no ha terminado (¿falta espacio?). El estado anterior está en la copia «antes-de-restaurar»"
+    exit 1
+  fi
+  rm -f "$tmp"
+  echo "proyecto restaurado a la copia $n"
+}
+
+case "${1:-}" in
+  crear)     crear "${2:-sesion}" ;;
+  listar)    listar ;;
+  restaurar) restaurar "${2:-}" ;;
+  *) echo "Uso: copias crear|listar|restaurar <nombre>"; exit 1 ;;
+esac

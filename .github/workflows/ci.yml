@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -s bash scripts/ia scripts/entrypoint.sh scripts/firewall.sh
+        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias
       - name: hadolint
         run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold error - < Dockerfile
       - name: PSScriptAnalyzer
@@ -34,13 +34,14 @@ jobs:
           $r = Invoke-ScriptAnalyzer -Path ./iniciar.ps1 -Severity Error
           $r | Format-Table
           if ($r) { exit 1 }
-      - name: Versión de la imagen igual en Dockerfile, iniciar.ps1 y docker-compose.yml
+      - name: Versión de la imagen igual en Dockerfile, iniciar.ps1, iniciar.sh y docker-compose.yml
         run: |
           d=$(sed -n 's/^LABEL bulkhead.version="\(.*\)"/\1/p' Dockerfile)
           p=$(sed -n 's/^\$VersionImagen = "\(.*\)"/\1/p' iniciar.ps1 | tr -d '\r')
           c=$(sed -n 's/.*ghcr.io\/abarriuso\/bulkhead:\([^}]*\)}.*/\1/p' docker-compose.yml)
-          echo "Dockerfile=$d iniciar.ps1=$p docker-compose.yml=$c"
-          test -n "$d" && test "$d" = "$p" && test "$d" = "$c"
+          s=$(sed -n 's/^VERSION_IMAGEN=\(.*\)/\1/p' iniciar.sh)
+          echo "Dockerfile=$d iniciar.ps1=$p iniciar.sh=$s docker-compose.yml=$c"
+          test -n "$d" && test "$d" = "$p" && test "$d" = "$c" && test "$d" = "$s"
       - name: Políticas de los agentes en JSON válido
         run: |
           jq empty plantillas/politica-claude.json
@@ -65,6 +66,72 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\iniciar.ps1", [ref]$tok, [ref]$err)
           $err | ForEach-Object { $_.ToString() }
           if ($err) { exit 1 }
+
+  # Instalador de Windows (Inno Setup): se compila, se prueba instalando y desinstalando
+  # sin ventanas, y en main se publica en Releases para descargarlo desde el README.
+  instalador:
+    runs-on: windows-latest
+    # Se publica solo si también pasan las pruebas del entorno.
+    needs: [windows-powershell, build-and-test]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Inno Setup
+        shell: powershell
+        run: |
+          function Buscar { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          $iscc = Buscar
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Buscar }
+          if (-not $iscc) { throw "No se encuentra ISCC.exe" }
+          $iscc.FullName
+          "ISCC=$($iscc.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Compilar el instalador
+        shell: powershell
+        run: |
+          $v = (Select-String -Path Dockerfile -Pattern 'LABEL bulkhead.version="(.*)"').Matches[0].Groups[1].Value
+          "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & $env:ISCC "/DVersion=$v" instalador\bulkhead.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Instalar y desinstalar sin ventanas
+        shell: powershell
+        run: |
+          $p = Start-Process dist\bulkhead-setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=escritorio" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "El instalador terminó con $($p.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA "Programs\bulkhead"
+          foreach ($f in "iniciar.cmd", "iniciar.ps1", "docker-compose.yml", "Dockerfile", ".env.example", "scripts\copias", "plantillas\ENTORNO.md", "bulkhead.ico") {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "No se ha instalado $f" }
+          }
+          $inicio = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\bulkhead.lnk"
+          if (-not (Test-Path $inicio)) { throw "Falta el acceso directo del menú Inicio" }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "bulkhead.lnk"))) { throw "Falta el acceso directo del escritorio" }
+          # Lo que crea el lanzador (configuración y proyectos) sobrevive a la desinstalación.
+          Set-Content (Join-Path $app ".env") "USOS=claude"
+          $p = Start-Process (Join-Path $app "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $app "iniciar.ps1")) { throw "La desinstalación no ha quitado los archivos" }
+          if (Test-Path $inicio) { throw "La desinstalación no ha quitado el acceso directo" }
+          if (-not (Test-Path (Join-Path $app ".env"))) { throw "La desinstalación ha borrado la configuración" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bulkhead-setup
+          path: dist/bulkhead-setup.exe
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist\bulkhead-setup.exe --clobber
+          } else {
+            gh release create $tag dist\bulkhead-setup.exe --target $env:GITHUB_SHA --title "bulkhead $env:VERSION" --notes "Descarga **bulkhead-setup.exe**, ábrelo y sigue los pasos. Antes necesitas Docker Desktop: el propio bulkhead te dice qué falta y te ayuda a instalarlo."
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
   build-and-test:
     runs-on: ubuntu-latest
@@ -245,12 +312,166 @@ jobs:
           docker rm -f $prueba
           docker volume rm bulkhead-prueba_workspace bulkhead-prueba_home
           docker exec -u node $general test -e /home/node/marca
+      - name: Copias de seguridad fuera del alcance del agente
+        run: |
+          c=bulkhead-workspace-1
+          docker exec -u node $c sh -c 'mkdir -p /workspace/doc && echo importante > /workspace/doc/datos.txt && chmod 600 /workspace/doc/datos.txt'
+          docker exec -u root $c copias crear | tee copia.txt
+          grep -q 'copia creada' copia.txt
+          # Sin cambios no se repite.
+          docker exec -u root $c copias crear | grep -q 'sin cambios'
+          # El agente no puede ver, borrar ni crear copias.
+          ! docker exec -u node $c ls /copias || exit 1
+          ! docker exec -u node $c touch /copias/x || exit 1
+          ! docker exec -u node $c copias crear || exit 1
+          docker exec -u node $c sh -c 'rm -rf /copias/* 2>/dev/null; true'
+          docker exec -u root $c copias listar | grep -q '_sesion|'
+          # El agente lo borra todo; se restaura la copia.
+          docker exec -u node $c sh -c 'rm -rf /workspace/doc'
+          nombre=$(docker exec -u root $c copias listar | head -1 | cut -d'|' -f1)
+          docker exec -u root $c copias restaurar "$nombre"
+          test "$(docker exec -u node $c cat /workspace/doc/datos.txt)" = importante
+          # Conserva los permisos, y después se pueden seguir haciendo copias aunque el
+          # agente cierre la carpeta.
+          test "$(docker exec -u node $c stat -c %a /workspace/doc/datos.txt)" = 600
+          docker exec -u node $c sh -c 'echo otro > /workspace/otro.txt && chmod 700 /workspace'
+          docker exec -u root $c copias crear | grep -q 'copia creada'
+          # Una copia dañada no borra nada.
+          docker exec -u root $c sh -c 'echo roto > /copias/2020-01-01_000000_manual.tar.gz'
+          ! docker exec -u root $c copias restaurar 2020-01-01_000000_manual || exit 1
+          docker exec -u node $c test -e /workspace/otro.txt
+          docker exec -u root $c rm /copias/2020-01-01_000000_manual.tar.gz
+          # Antes de restaurar se guardó el estado anterior, y los nombres raros se rechazan.
+          docker exec -u root $c copias listar | grep -q antes-de-restaurar
+          ! docker exec -u root $c copias restaurar '../../etc/x' || exit 1
+      - name: Actividad, ZIP y secretos
+        run: |
+          c=bulkhead-workspace-1
+          docker exec -u node -w /workspace $c sh -c 'echo x > "..\\mal.bat"; echo y > "$(printf "a\033[31mb")"; ln -s /etc/passwd enlace; rm otro.txt'
+          docker exec -u node $c curl -s --max-time 5 -o /dev/null https://bloqueado.example || true
+          docker exec -u root $c actividad | tee actividad.txt
+          grep -A2 'Borrados' actividad.txt | grep -q otro.txt
+          sed -n '/Bloqueadas/,$p' actividad.txt | grep -q bloqueado.example
+          # Los nombres que elige el agente no pueden enviar órdenes a la terminal.
+          ! grep -q $'\033' actividad.txt || exit 1
+          docker exec -u root $c actividad zip
+          docker cp $c:/copias/.exportar.zip p.zip
+          python3 -c "import zipfile; n = zipfile.ZipFile('p.zip').namelist(); print(n); assert 'doc/datos.txt' in n and 'enlace' not in n and not any('\\\\' in x for x in n)"
+          docker exec -u root $c rm /copias/.exportar.zip
+          ! docker exec -u node $c actividad || exit 1
+          mkdir -p /tmp/sec/sub /tmp/limpia
+          echo A=1 > /tmp/sec/.env; echo A= > /tmp/sec/.env.example; echo hola > /tmp/limpia/monkey.txt
+          printf 'k = "AKIA%s"\n' ABCDEFGHIJKLMNOP > /tmp/sec/sub/app.py
+          chmod -R a+rX /tmp/sec /tmp/limpia
+          buscar() { docker run --rm --network none --read-only --cap-drop ALL -u node -v "$1:/x:ro" --entrypoint secretos "$(docker inspect -f '{{.Config.Image}}' $c)" /x; }
+          buscar /tmp/sec | tee sec.txt
+          test "$(cut -d'|' -f2 sec.txt | sort | tr '\n' ' ')" = ".env sub/app.py "
+          test -z "$(buscar /tmp/limpia)"
+      - name: Claude Code arranca y pide iniciar sesión
+        run: |
+          # "--version" no basta: una versión nueva puede negarse a arrancar en el contenedor.
+          docker compose exec -T -u node -w /workspace workspace timeout 40 ia claude -p hola 2>&1 | tee claude.txt || true
+          grep -qiE 'log ?in' claude.txt
+          ! grep -qi 'could not start' claude.txt || exit 1
+      - name: Solo Claude con red estricta
+        run: |
+          PROYECTO=estricto FIREWALL_RED=estricta FIREWALL_VSCODE=0 LOCAL_URL=off \
+            PUERTO_3000=3002 PUERTO_5173=5175 PUERTO_8080=8082 \
+            docker compose -p bulkhead-estricto up -d --wait workspace
+          e=bulkhead-estricto-workspace-1
+          docker logs $e | grep -q 'red estricta'
+          docker logs $e | grep -q 'modelo local desactivado'
+          docker exec -u node $e curl -s --max-time 10 -o /dev/null https://api.anthropic.com
+          for web in https://github.com https://registry.npmjs.org https://pypi.org https://marketplace.visualstudio.com; do
+            ! docker exec -u node $e curl -sf --max-time 5 -o /dev/null "$web" || { echo "llega a $web"; exit 1; }
+          done
+          # Ningún puerto del PC: ni el del modelo local.
+          ! docker exec -u node $e timeout 3 bash -c '</dev/tcp/host.docker.internal/1234' || exit 1
+          docker exec -u node $e ia --estado | grep -q '^desactivado|'
+          ! docker exec -u node $e ia github || exit 1
+          docker rm -f $e
+      - name: Sin conexión y valores no válidos
+        run: |
+          python3 -c "
+          import http.server, json
+          class M(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({'data': [{'id': 'modelo-prueba'}]}).encode())
+          http.server.HTTPServer(('0.0.0.0', 1234), M).serve_forever()" &
+          servidor=$!
+          levantar() {
+            PROYECTO=$1 FIREWALL_RED=$2 FIREWALL_VSCODE=0 LOCAL_URL=http://host.docker.internal:1234 \
+              PUERTO_3000=$3 PUERTO_5173=$(($3 + 1)) PUERTO_8080=$(($3 + 2)) docker compose -p bulkhead-$1 up -d --wait workspace
+          }
+          levantar sinred cerrada 3910
+          s=bulkhead-sinred-workspace-1
+          docker exec -u node $s ia --estado | grep -q '^modelo-prueba|'
+          for web in https://api.anthropic.com https://github.com https://pypi.org; do
+            ! docker exec -u node $s curl -sf --max-time 5 -o /dev/null "$web" || { echo "llega a $web"; exit 1; }
+          done
+          # Ni el usuario del proxy tiene salida, y nadie tiene DNS.
+          ! docker exec -u proxy $s timeout 4 bash -c '</dev/tcp/1.1.1.1/443' || exit 1
+          ! docker exec -u root $s getent hosts api.anthropic.com || exit 1
+          ! docker exec -u node $s ia claude || exit 1
+          # Una errata no abre la red.
+          levantar errata estrict 3920
+          docker exec -u node bulkhead-errata-workspace-1 curl -s --max-time 10 -o /dev/null https://api.anthropic.com
+          ! docker exec -u node bulkhead-errata-workspace-1 curl -sf --max-time 5 -o /dev/null https://github.com || exit 1
+          kill $servidor
+          docker rm -f $s bulkhead-errata-workspace-1
+      - name: Carpetas compartidas
+        run: |
+          mkdir -p /tmp/rw /tmp/ro
+          echo original > /tmp/ro/doc.txt
+          chmod -R a+rwX /tmp/rw /tmp/ro
+          PROYECTO=carpetas CARPETA=/tmp/rw ENTRADA=/tmp/ro \
+            PUERTO_3000=3003 PUERTO_5173=5176 PUERTO_8080=8083 \
+            docker compose -p bulkhead-carpetas up -d --wait workspace
+          k=bulkhead-carpetas-workspace-1
+          # Lectura y escritura en /workspace; git la acepta aunque no sea de node.
+          docker exec -u node -w /workspace $k sh -c 'echo hola > nuevo.txt && git init -q && git status --short'
+          test "$(cat /tmp/rw/nuevo.txt)" = hola
+          # Solo lectura en /entrada: se lee, pero no se cambia ni se borra.
+          test "$(docker exec -u node $k cat /entrada/doc.txt)" = original
+          ! docker exec -u node $k sh -c 'echo cambiado > /entrada/doc.txt' || exit 1
+          ! docker exec -u node $k rm -f /entrada/doc.txt || exit 1
+          test "$(cat /tmp/ro/doc.txt)" = original
+          docker rm -f $k
       - name: Open WebUI arranca y no alcanza los proyectos
         run: |
           docker compose --profile openwebui up -d --wait openwebui
           curl -sf --max-time 10 -o /dev/null http://127.0.0.1:3100/health
           test "$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' bulkhead-openwebui-1)" = "bulkhead_chat "
           ! docker compose exec -T openwebui curl -s --max-time 5 -o /dev/null http://bulkhead-workspace-1:8080 || exit 1
+      - name: Lanzador de Linux
+        run: |
+          # Con la imagen ya construida, solo Claude: todo en verde.
+          ./iniciar.sh --comprobar
+          grep -qx 'LOCAL_URL=off' .env
+          grep -qx 'FIREWALL_RED=estricta' .env
+          test "$(stat -c %a .env)" = 600
+          # Carpetas que no se pueden compartir, y una que sí.
+          for ruta in / /etc /usr/local/x "$HOME" "$HOME/.ssh" "$HOME/.config/autostart" "$PWD" "$PWD/sub" relativa \
+              /mnt /mnt/c /media/usb /home/otro /home/otro/x "$HOME/.aws" "$HOME/.password-store/x" "$HOME/a:b"; do
+            ! ./iniciar.sh --validar-carpeta "$ruta" || { echo "acepta $ruta"; exit 1; }
+          done
+          ln -s /etc "$HOME/enlace-etc"
+          ! ./iniciar.sh --validar-carpeta "$HOME/enlace-etc/x" || exit 1
+          ./iniciar.sh --validar-carpeta "$HOME/bulkhead/web"
+          # Que no cambie la configuración de los pasos siguientes.
+          rm -f .env "$HOME/enlace-etc"
+      - name: Menús de Linux de principio a fin
+        run: |
+          # En una terminal de verdad: crear, compartir, meter y sacar archivos, borrarlo todo
+          # y restaurar, abrir Claude, cambiar la red, clonar un repositorio y borrar.
+          docker stop bulkhead-workspace-1
+          mkdir -p "$HOME/datos"
+          echo CLAVE=1 > "$HOME/datos/.env"; echo factura > "$HOME/datos/factura.txt"; echo informe > "$HOME/informe final.txt"
+          TERM=xterm-256color python3 pruebas/menu.py pruebas/menu-linux.txt ./iniciar.sh
+          test -z "$(docker volume ls -q | grep -E '^bulkhead-(demo|web)_' || true)"
+          test "$(cat "$HOME/datos/factura.txt")" = factura
+          rm -f .env
+          docker start bulkhead-workspace-1
       # Se publica exactamente la imagen que ha pasado las pruebas, para que
       # iniciar.cmd la descargue en vez de construirla.
       - name: Registros del proxy
@@ -290,5 +511,5 @@ jobs:
       - name: Parar
         if: always()
         run: |
-          docker rm -f bulkhead-prueba-workspace-1 || true
+          docker rm -f bulkhead-prueba-workspace-1 bulkhead-estricto-workspace-1 bulkhead-carpetas-workspace-1 || true
           docker compose --profile openwebui down -v

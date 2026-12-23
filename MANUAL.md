@@ -13,7 +13,7 @@
 11. [Update, stop and delete](#11-update-stop-and-delete)
 12. [Troubleshooting](#12-troubleshooting)
 
-The launcher (`iniciar.cmd`) and the `ia` menu are in Spanish. This manual quotes their options as they appear on screen, with what each one does.
+The launcher and the `ia` menu are in Spanish. This manual quotes their options as they appear on screen, with what each one does. Where it says `iniciar.cmd`, use the **bulkhead** shortcut if you used the installer, or `./iniciar.sh` on Linux: the menus are the same.
 
 ## 1. Requirements
 
@@ -69,15 +69,16 @@ The main screen of `iniciar.cmd`:
      1  tienda                  apagado
      2  web                     encendido   http://localhost:3001
 
-     N  Nuevo proyecto          Vacío o a partir de un repositorio de GitHub
+     N  Nuevo proyecto          Vacío, de un repositorio o con una carpeta tuya
      B  Borrar un proyecto      Avisa si hay cambios sin subir a GitHub
      W  Open WebUI              Chat con tu modelo local en el navegador
+     R  Qué uso y requisitos    Cambia lo que usas y mira qué falta por instalar
      A  Actualizar              Últimas versiones de Claude Code y OpenCode
      P  Apagar todo             Apaga todos los proyectos. No se pierde nada
      0  Salir                   Los proyectos encendidos siguen funcionando
 ```
 
-Each project shows as *apagado* (off) or *encendido* (on), with its address. The options: **N** new project, **B** delete a project, **W** Open WebUI ([chat in the browser](#open-webui-chat-in-the-browser)), **A** update Claude Code and OpenCode, **P** shut down all projects (nothing is lost), **0** exit (running projects keep running).
+Each project shows as *apagado* (off) or *encendido* (on), with its address. The options: **N** new project, **B** delete a project, **W** Open WebUI ([chat in the browser](#open-webui-chat-in-the-browser)), only if you ticked it, **R** what you use and the checklist, **A** update Claude Code and OpenCode, **P** shut down all projects (nothing is lost), **0** exit (running projects keep running).
 
 - **Open a project:** type its number. If it was off, it starts in a few seconds.
 - **New project (N):** asks for a name (lowercase letters, numbers and hyphens) and, optionally, the address of a repository. Each project has its own sessions: Claude Code asks you to sign in the first time, and GitHub is connected in each one, with a token for its repositories. If the repository is private and GitHub isn't connected, it offers to connect it. An empty project starts with git and a template `CLAUDE.md` for the agents.
@@ -85,11 +86,13 @@ Each project shows as *apagado* (off) or *encendido* (on), with its address. The
 
 **Ports:** inside each project, development servers always use 3000, 5173 and 8080. On Windows, each project publishes them on different ports so they can run at the same time: the first project on 3001, 5174 and 8081, the second on 3002, 5175 and 8082, and so on. The project menu shows its addresses.
 
+**Where the files live:** a new project asks. **1**, inside Docker (recommended). **2**, one of your folders, read-only: the agent sees it at `/entrada`. **3**, one of your folders, read and write: it becomes `/workspace`. Before an agent sees a folder, bulkhead looks for keys and passwords in it (`.env`, SSH keys, tokens, password managers…) and lists what it finds. It's an aid, not a guarantee: it doesn't recognise personal data. Whole drives, your home folder, system and configuration folders, bulkhead's own folder and other projects' folders are refused.
+
 **The `general` project:** the default project (plain `docker compose up`, or VS Code with `.devcontainer/devcontainer.json`). It uses the usual ports: 3000, 5173 and 8080. If you used a version from before bulkhead, your files are still in the `entorno-ia_workspace` Docker volume, but they don't show in the menu.
 
 ## 5. Project menu
 
-The tools open in a **new tab** of Windows Terminal (or in a new window if it isn't installed) and the menu stays available, so you can use several at once.
+On Windows, the tools open in a **new tab** of Windows Terminal (or in a new window if it isn't installed) and the menu stays available, so you can use several at once. On Linux they open in the same terminal. Before each session, bulkhead makes a backup if something changed. Options for things you didn't tick in *¿Qué vas a usar?* aren't shown.
 
 | Option | What it opens |
 |---|---|
@@ -101,10 +104,31 @@ The tools open in a **new tab** of Windows Terminal (or in a new window if it is
 | 4 Terminal | The project's command line (git, gh, npm, python…) |
 | 5 VS Code | Opens the project in VS Code, connected to the container. Installs the *Dev Containers* extension by itself |
 | 6 *Conectar GitHub* (connect GitHub) | Connects GitHub in this project with a token you create on GitHub for its repositories only. Needed for private repositories and to push changes. The project's agents can use that connection: that's why there's no sign-in that gives access to all your repositories |
+| F *Archivos* (files) | Copies a file or folder from your computer into the project, or saves the whole project as a ZIP in your Downloads folder, without sharing any folder. On Windows the ZIP is marked as downloaded from the internet, so Windows warns you before running anything from it |
+| ***Control*** | |
+| 9 *Copias de seguridad* (backups) | See [Backups](#backups) |
+| V *Ver actividad* (activity) | Files added, changed and deleted since the last backup, and where the project connected or tried to, including what was blocked |
+| I *Internet* | This project's internet access. See [Internet access](#internet-access) |
 | ***Avanzado*** (advanced) | |
 | 7 *Claude Code con API* (with the API) | Claude Code paid per use with `ANTHROPIC_API_KEY` |
 | 8 *Modelos locales* (local models) | Lists the models available in LM Studio or llama.cpp |
 | 0 *Volver a proyectos* (back) | Goes back to the project list. The project stays on |
+
+### Internet access
+
+| Mode | Where the project can connect |
+|---|---|
+| *Estricta* (strict), the default | Only Anthropic (and VS Code's servers if you use it). No GitHub, npm or PyPI |
+| *Normal* | Also GitHub, npm and PyPI, to clone repositories and install dependencies |
+| *Sin conexión* (offline), if you use local AI | Nothing, not even Anthropic: only your local model works |
+
+The choice in *¿Qué vas a usar?* applies to every project; option **I** changes just one. A running project keeps its previous access until it restarts, so after a change bulkhead offers to restart the ones affected. Files and conversations are kept.
+
+### Backups
+
+Before each session, bulkhead copies the project if something changed. It keeps the last 15 in a volume the agents can't read, change or delete, so you can go back even if an agent deletes everything. Option **9** lists them, makes one now or restores one; before restoring it saves the current state, so that can be undone too.
+
+They don't include `node_modules` or `.venv`, and they live in Docker on the same computer: deleting the project or uninstalling Docker deletes them. For anything important, also use GitHub or option **F** to save a ZIP.
 
 Inside the project (in the terminal or in VS Code) the same menu exists in text mode: `ia`. It can also be used with names:
 
@@ -206,7 +230,9 @@ The `.env` file in the repository folder. It applies to every project:
 
 | Variable | Description |
 |---|---|
-| `LOCAL_URL` | The local model's server. `iniciar.cmd` sets LM Studio's or llama.cpp's, unless you write another one (see [Ollama or another server](#ollama-or-another-server)). It's the only port of the PC the projects can reach |
+| `USOS` | What you use: `claude`, `local`, `chat`, `vscode`, comma-separated. `iniciar.cmd` writes it from the *¿Qué vas a usar?* screen (`iniciar.cmd -Elegir` or **R** to change it) |
+| `SERVIDOR_LOCAL` | `lmstudio`, `ollama` or `llamacpp`. `iniciar.cmd -LlamaCpp` still works and picks `llamacpp` |
+| `LOCAL_URL` | The local model's server. `iniciar.cmd` sets it from `SERVIDOR_LOCAL`, unless you write another one (see [Ollama or another server](#ollama-or-another-server)). It's the only port of the PC the projects can reach. `off` (set when you only use Claude): the projects can't reach any port of the PC |
 | `LOCAL_MODEL` | The local model to use. Empty = the first one available |
 | `LLAMACPP_HF_REPO` | GGUF model from Hugging Face (`user/repo:quantization`) |
 | `LLAMACPP_CTX` | Context size (32768 recommended) |
@@ -215,8 +241,11 @@ The `.env` file in the repository folder. It applies to every project:
 | `GIT_USER_NAME`, `GIT_USER_EMAIL` | Git identity inside the projects |
 | `FIREWALL` | `on` (default) or `off` |
 | `FIREWALL_ALLOW` | Extra allowed domains, separated by commas (`*.example.com` for its subdomains). An IP or a range is allowed directly, without going through the proxy |
+| `FIREWALL_RED` | `estricta` (default): the projects only reach Anthropic. `normal`: also GitHub, npm, PyPI and VS Code. `cerrada`: nothing, only the local model. Any other value counts as `estricta`. Chosen on the *¿Qué vas a usar?* screen (**R**) or, for one project, with option **I** |
+| `FIREWALL_VSCODE` | `1` lets VS Code download its server and extensions with the strict network. `iniciar.cmd` sets it when you tick VS Code |
 | `WORKSPACE_MEMORY` | Maximum memory for each project (default `4g`) |
 | `WORKSPACE_CPUS` | Maximum cores for each project (default `2`) |
+| `AVISAR_VERSION` | `no` turns off the check for a new bulkhead version. When it starts, the launcher asks GitHub for the number of the latest release; it sends nothing else |
 | `IMAGEN` | The environment image. By default, the version published by this repository that matches this copy |
 
 Changes apply when you open the project again from `iniciar.cmd`. Only these variables reach the projects: if you add others to `.env`, the agents won't see them.
@@ -235,14 +264,14 @@ Changes apply when you open the project again from `iniciar.cmd`. Only these var
 | No DNS for the agents | The proxy resolves the names. Neither Docker's DNS nor port 53 can be used as a tunnel out |
 | A home folder per project | Sessions, the agents' settings, and the trusted folders of Claude and VS Code belong to each project. Whatever an agent leaves there doesn't affect other projects; nothing is copied from one project to another |
 | Protected API key | `ANTHROPIC_API_KEY` arrives as a secret only root can read, and the proxy adds it to the requests of option 7 (Claude Code with the API). Claude Code gets a placeholder key: neither its commands nor any other program in the project can read the real one. They can use it while the project has a key configured, by sending requests to the Anthropic API at your expense |
-| Agent policies | Claude Code and OpenCode come with managed settings that cloned repositories can't change. Claude Code: only the environment's hooks and the policy's permission rules run (a repository's `.claude/settings.json` can't authorise commands; for the same reason, "don't ask again" isn't saved for good), no MCP servers are used, its read tool won't open `.env` or credentials, and the commands it runs don't inherit keys. OpenCode: only uses the local model, doesn't share conversations, asks for permission before editing or running commands, doesn't read `.env`, and ignores the settings, agents and plugins a repository brings (it does read its `AGENTS.md` and `CLAUDE.md`). These rules don't stop an approved command from reading a file: what really protects the secrets is that the agents' user can't open them |
+| Agent policies | Claude Code and OpenCode come with managed settings that cloned repositories can't change. Claude Code: only the environment's hooks and the policy's permission rules run (a repository's `.claude/settings.json` can't authorise commands; for the same reason, "don't ask again" isn't saved for good), no MCP servers are used, and its read tool won't open `.env` or credentials. No real key is in its environment, so the commands it runs can't inherit one. OpenCode: only uses the local model, doesn't share conversations, asks for permission before editing or running commands, doesn't read `.env`, and ignores the settings, agents and plugins a repository brings (it does read its `AGENTS.md` and `CLAUDE.md`). These rules don't stop an approved command from reading a file: what really protects the secrets is that the agents' user can't open them |
 | Image published with an attestation | The image is downloaded by version, not as `latest`, and CI publishes a signed attestation that it was built here. To check it: `gh attestation verify oci://ghcr.io/abarriuso/bulkhead:<version> --owner abarriuso` (the version is in `docker-compose.yml`) |
 
-Destinations allowed by default: Anthropic and Claude, GitHub, npm, PyPI, VS Code and the local model. The full list is in [scripts/firewall.sh](scripts/firewall.sh). The proxy's connections are logged in `/var/log/bulkhead-proxy/conexiones.log` inside the project; the blocked ones are marked `DENIED`.
+Destinations allowed: with the strict network, Anthropic and Claude; with the normal one, also GitHub, npm, PyPI and VS Code; and the local model if you use one. The full list is in [scripts/firewall.sh](scripts/firewall.sh). The proxy's connections are logged in `/var/log/bulkhead-proxy/conexiones.log` inside the project; the blocked ones are marked `DENIED`. Option **V** of the project menu summarises them.
 
 **What it doesn't cover:**
 
-- **Hidden instructions (*prompt injection*).** A README, an issue or a web page can contain instructions for the agent. The firewall limits where it can send data, but GitHub (the repositories of your token), npm (which takes packages from anyone) and the Anthropic API are allowed. That's why autonomous mode is only for projects you trust.
+- **Hidden instructions (*prompt injection*).** A README, an issue or a web page can contain instructions for the agent. The strict network leaves only Anthropic. With the normal one, GitHub (the repositories of your token), npm (which takes packages from anyone) and the Anthropic API are allowed. That's why autonomous mode is only for projects you trust.
 - **Within the same project,** a tricked agent can leave something in its settings that runs the next time you open that project, or change its credentials. If you suspect a project, delete it, create it again from GitHub and don't copy anything from it.
 - **The GitHub token** (option 6) can be used by the project's agents: a tricked agent could push data or delete branches in the repositories you gave it. Choose only the project's repositories and protect the main branch on GitHub (*Settings → Rules → Rulesets*: block *force push* and deletion).
 - **VS Code connected to a project** is a bridge to Windows: don't use it with repositories you don't trust, or at the same time as autonomous mode.
@@ -266,12 +295,12 @@ And apply it by opening the project again from `iniciar.cmd`. If llama.cpp is re
 | Task | How |
 |---|---|
 | Update Claude Code, OpenCode and the tools | `iniciar.cmd` → **A** |
-| Update this repository | `git pull` (or download the ZIP again) and run `iniciar.cmd`. The projects are kept |
+| Update bulkhead | The menu tells you when there's a new version. Windows: download and open the new `bulkhead-setup.exe`, it installs over the old one. Linux: `git pull`. The projects are kept |
 | Shut down all projects | `iniciar.cmd` → **P** |
 | Delete a project | `iniciar.cmd` → **B** |
 | Update llama.cpp | `docker compose --profile llamacpp pull` |
 
-Each project's files live in a Docker volume (`bulkhead-<project>_workspace`): push them to GitHub to keep them safe.
+Each project's files live in a Docker volume (`bulkhead-<project>_workspace`): push them to GitHub or save a ZIP (option **F**) to keep them safe.
 
 **Delete everything** (projects, sessions and models), from the repository folder:
 
@@ -295,7 +324,9 @@ Don't use `docker compose down -v` with a named project (`-p bulkhead-…`): it 
 | `could not select device driver "nvidia"` | Update the NVIDIA driver and Docker Desktop |
 | Not enough memory in llama.cpp | Lower `LLAMACPP_CTX`, turn on `LLAMACPP_CPU_MOE` or use a smaller quantization |
 | The local model doesn't use tools or gets cut off | Raise the context to 32768 or use a bigger model |
-| A repository can't be cloned | If it's private: option 6 (*Conectar GitHub*). If it isn't on GitHub: add its domain to `FIREWALL_ALLOW` |
+| A repository can't be cloned, or `npm install` fails | The project needs the *Normal* network: option **I**. If it's private: option 6 (*Conectar GitHub*). If it isn't on GitHub: add its domain to `FIREWALL_ALLOW` |
+| `Claude Code could not start: bubblewrap is required` | Your image is older than version 9: update bulkhead |
+| Docker Desktop doesn't start and offers *Reset to factory defaults* | Don't accept: it deletes every project and its backups. Quit it, restart the computer and open it again |
 | A project won't start (`unhealthy`) | See why with `docker logs bulkhead-<project>-workspace-1` |
 | A tool can't connect (`403`, `Connection refused`, `EHOSTUNREACH`, `Could not resolve host`) | The firewall is blocking that destination: look for `DENIED` in `/var/log/bulkhead-proxy/conexiones.log` and add the domain to `FIREWALL_ALLOW`. If the program doesn't use `HTTPS_PROXY`, it can't get out |
 | `pip` or Python give a certificate error | Use the system Python or a normal `venv`: they trust the proxy's certificate through `PIP_CERT` and `SSL_CERT_FILE`. A program with its own list of certificates needs you to point it there |
