@@ -147,7 +147,10 @@ function Proyectos {
     if ($ids.Count -gt 0) {
         $json = (Dock inspect @ids) -join "`n"
         if ($json) {
-            foreach ($c in @($json | ConvertFrom-Json)) {
+            # En PowerShell 5.1 ConvertFrom-Json entrega la lista entera como un solo objeto:
+            # sin la variable intermedia, con dos o más proyectos el bucle daría una sola vuelta.
+            $datos = $json | ConvertFrom-Json
+            foreach ($c in @($datos)) {
                 $p = NombreDeProyecto $c.Config.Labels.'com.docker.compose.project'
                 if (-not $p) { continue }
                 $desp = $null
