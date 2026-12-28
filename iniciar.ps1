@@ -299,19 +299,14 @@ function ElegirCarpeta($nombre, $modo) {
     Write-Host ""
     if ($modo -eq "lectura") {
         Ok "Solo lectura: el agente no puede cambiar ni borrar nada de esa carpeta"
-        Nota "Dentro del proyecto la verá en /entrada. Lo que haga lo guarda en el proyecto,"
-        Nota "dentro de Docker; tus archivos de Windows quedan intactos."
-        Nota "Ojo: lo que lea sí lo puede enviar a Anthropic al trabajar con Claude. No"
-        Nota "compartas una carpeta con datos que no deban salir de tu PC."
+        Nota "Dentro del proyecto la verá en /entrada. Lo que haga lo guarda en el proyecto, dentro de Docker; tus archivos de Windows quedan intactos."
+        Nota "Ojo: lo que lea sí lo puede enviar a Anthropic al trabajar con Claude. No compartas una carpeta con datos que no deban salir de tu PC."
     } else {
         Aviso "Una carpeta compartida aísla menos que guardarlo todo dentro de Docker"
-        Nota "El agente puede leer, cambiar y borrar todo lo que haya en ella, y lo que deje"
-        Nota "llega a tu Windows. Para que siga siendo seguro:"
+        Nota "El agente puede leer, cambiar y borrar todo lo que haya en ella, y lo que deje llega a tu Windows. Para que siga siendo seguro:"
         Nota "  - Usa una carpeta nueva y vacía, solo para este proyecto."
         Nota "  - No ejecutes en Windows lo que cree el agente sin revisarlo (.bat, .ps1, .exe...)."
-        Nota "  - No uses el git ni el VS Code de Windows sobre ella: trabaja con la terminal"
-        Nota "    y el VS Code del proyecto (opciones 4 y 5). Los ganchos de git y las tareas"
-        Nota "    de VS Code se ejecutarían en tu PC sin ninguna protección."
+        Nota "  - No uses el git ni el VS Code de Windows sobre ella: trabaja con la terminal y el VS Code del proyecto (opciones 4 y 5). Los ganchos de git y las tareas de VS Code se ejecutarían en tu PC sin ninguna protección."
     }
     Write-Host ""
     $c = Leer "   Carpeta (Enter = $sugerida)"
@@ -407,8 +402,7 @@ function MenuCopias($p) {
         # Sin la cabecera grande: así las 15 copias caben en 30 líneas.
         Clear-Host
         Paso "COPIAS DE SEGURIDAD DEL PROYECTO $p"
-        Nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas,"
-        Nota "fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
+        Nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas, fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
         Nota "No incluyen node_modules ni .venv (se reinstalan con npm install o pip)."
         $lista = @(Copias $p @("listar") | Where-Object { $_ -match '\|' })
         Write-Host ""
@@ -524,8 +518,7 @@ function AplicarAhora {
     if ($lista.Count -eq 0) { return }
     Write-Host ""
     Aviso "Siguen con la configuración anterior: $($lista -join ', ')"
-    Nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en"
-    Nota "ellos; los archivos y las conversaciones se conservan."
+    Nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en ellos; los archivos y las conversaciones se conservan."
     $r = Leer "   ¿Reiniciarlos ahora? (S/n)"
     if ($null -eq $r) { exit 0 }
     if ($r.Trim() -match '^[nN]') { Nota "Se aplicará cuando vuelvas a abrir cada proyecto."; Start-Sleep -Seconds 2; return }
@@ -823,8 +816,7 @@ function MenuProyecto($p) {
 function NuevoProyecto {
     Banner
     Paso "NUEVO PROYECTO"
-    Nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus"
-    Nota "sesiones y su historial de git. Los agentes de un proyecto no ven los de otro."
+    Nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus sesiones y su historial de git. Los agentes de un proyecto no ven los de otro."
     Write-Host ""
     Nota "Nombre corto en minúsculas, sin espacios ni tildes. Ejemplos: web, tienda, mi-app"
     $nombre = Leer "   Nombre (Enter para cancelar)"
@@ -842,8 +834,7 @@ function NuevoProyecto {
 
     Write-Host ""
     $url = ""
-    Nota "¿Partes de un repositorio que ya existe? Pega su dirección"
-    Nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
+    Nota "¿Partes de un repositorio que ya existe? Pega su dirección (por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
     $url = Leer "   Repositorio"
     if ($null -eq $url) { exit 0 }
     $url = $url.Trim()
@@ -943,8 +934,7 @@ function AbrirOpenWebUI {
     Banner
     Paso "OPEN WEBUI"
     Nota "Chat con tu modelo local en el navegador. No es un agente: no ve tus proyectos."
-    Nota "La primera vez descarga Open WebUI (varios GB) y pide crear una cuenta, que se"
-    Nota "guarda solo en este PC."
+    Nota "La primera vez descarga Open WebUI (varios GB) y pide crear una cuenta, que se guarda solo en este PC."
     Write-Host ""
     $ok = Esperar "Encendiendo Open WebUI" (@("compose") + $Profiles + @("--profile", "openwebui", "up", "-d", "--wait", "openwebui"))
     if (-not $ok) {
@@ -1164,8 +1154,7 @@ function ElegirUsos {
     while ($true) {
         Banner
         Seccion "¿QUÉ VAS A USAR?"
-        Nota "Marca solo lo que necesites: cuanto menos actives, menos hay que instalar"
-        Nota "y menos puertas tiene el entorno. Puedes cambiarlo cuando quieras."
+        Nota "Marca solo lo que necesites: cuanto menos actives, menos hay que instalar y menos puertas tiene el entorno. Puedes cambiarlo cuando quieras."
         Write-Host ""
         for ($i = 0; $i -lt $claves.Count; $i++) {
             $k = $claves[$i]
