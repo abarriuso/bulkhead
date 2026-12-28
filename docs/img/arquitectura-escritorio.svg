@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 698" width="960" height="698" role="img" aria-labelledby="t d">
 <title id="t">Plan 1: desktop version</title>
-<desc id="d">On a Windows PC, Docker Desktop runs one container per project with Claude Code and OpenCode. Each one reaches the internet only through a proxy that filters by domain and lets through Anthropic, npm, PyPI, GitHub and VS Code, and it can't see the Windows drive or the other projects. The local model is served by LM Studio on Windows or by a llama.cpp container; Open WebUI offers a chat with that model. None of the three goes through the firewall.</desc>
+<desc id="d">On a Windows PC, Docker Desktop runs one container per project with Claude Code and OpenCode. Each one reaches the internet only through a proxy that filters by domain and lets through Anthropic and VS Code and, with the normal network, npm, PyPI and GitHub, and it can't see the Windows drive or the other projects. The local model is served by LM Studio on Windows or by a llama.cpp container; Open WebUI offers a chat with that model. None of the three goes through the firewall.</desc>
 <style>
-svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#e8341c}
+svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#c62a12}
 @media (prefers-color-scheme:dark){svg{--paper:#0a0a0a;--ink:#f2f0eb;--mute:#aeaba3;--box:#171716;--r:#ff4a2e}}
 text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;fill:var(--ink)}
 .D{font-family:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:900}
 .h1{font-size:34px}.h2{font-size:20px}.h3{font-size:15px}
 .s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}.w{fill:#ffffff}.yt{fill:#ffd400}
-.k{font-size:11px;letter-spacing:1.5px;font-weight:700}.k9{font-size:9px;letter-spacing:1px;font-weight:700}
+.k{font-size:11px;letter-spacing:1.5px;font-weight:700}.k9{font-size:11px;letter-spacing:1px;font-weight:700}
 .c{text-anchor:middle}.e{text-anchor:end}
-.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:var(--r)}.blk{fill:#0a0a0a}.haz{fill:url(#peligro)}
-.box{fill:var(--box);stroke:var(--ink);stroke-width:3}.rbox{fill:var(--r);stroke:var(--ink);stroke-width:3}
+.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:#c62a12}.blk{fill:#0a0a0a}.haz{fill:url(#peligro)}
+.box{fill:var(--box);stroke:var(--ink);stroke-width:3}.rbox{fill:#c62a12;stroke:var(--ink);stroke-width:3}
 .zone{fill:none;stroke:var(--ink);stroke-width:3}.zd{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:10 6}
 .lim{fill:var(--box);stroke:var(--ink);stroke-width:4}.sw{stroke:var(--ink);stroke-width:2}
 .f{fill:none;stroke:var(--ink);stroke-width:3}.fr{fill:none;stroke:var(--r);stroke-width:3}.x{fill:none;stroke:var(--r);stroke-width:4}.dash{stroke-dasharray:8 6}
@@ -51,7 +51,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="box" x="40" y="440" width="184" height="104"/>
 <rect class="haz" x="41.5" y="441.5" width="181" height="16"/>
 <line class="f" x1="40" y1="458" x2="224" y2="458"/>
-<rect class="blk" x="48" y="443" width="110" height="13"/>
+<rect class="blk" x="48" y="441.5" width="110" height="16"/>
 <text class="k9 yt c" x="103" y="453">NO FIREWALL</text>
 <text class="D h3" x="52" y="484">LM STUDIO</text>
 <text class="s" x="52" y="504">optional · GPU · :1234</text>
@@ -82,7 +82,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="box" x="256" y="440" width="160" height="92"/>
 <rect class="haz" x="257.5" y="441.5" width="157" height="16"/>
 <line class="f" x1="256" y1="458" x2="416" y2="458"/>
-<rect class="blk" x="264" y="443" width="110" height="13"/>
+<rect class="blk" x="264" y="441.5" width="110" height="16"/>
 <text class="k9 yt c" x="319" y="453">NO FIREWALL</text>
 <text class="D h3" x="268" y="484">LLAMA.CPP</text>
 <text class="s" x="268" y="504">optional · GPU</text>
@@ -92,7 +92,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="box" x="448" y="440" width="154" height="92"/>
 <rect class="haz" x="449.5" y="441.5" width="151" height="16"/>
 <line class="f" x1="448" y1="458" x2="602" y2="458"/>
-<rect class="blk" x="456" y="443" width="110" height="13"/>
+<rect class="blk" x="456" y="441.5" width="110" height="16"/>
 <text class="k9 yt c" x="511" y="453">NO FIREWALL</text>
 <text class="D h3" x="460" y="484">OPEN WEBUI</text>
 <text class="s" x="460" y="504">optional · chat</text>
@@ -107,9 +107,9 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="box" x="676" y="150" width="248" height="180"/>
 <text class="D h3" x="688" y="176">ALLOWED</text>
 <text x="688" y="200">Anthropic · Claude</text>
-<text x="688" y="220">npm · PyPI</text>
-<text x="688" y="240">GitHub</text>
-<text x="688" y="260">VS Code</text>
+<text x="688" y="220">VS Code, if you use it</text>
+<text class="s" x="688" y="252">with the normal network, also:</text>
+<text x="688" y="272">GitHub · npm · PyPI</text>
 <text class="s" x="688" y="312">+ FIREWALL_ALLOW</text>
 
 <rect class="ink" x="682" y="352" width="248" height="64"/>
@@ -129,19 +129,19 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <path class="fr dash" d="M615,378 H648"/>
 <path class="x" d="M654,370 L668,386 M668,370 L654,386"/>
 <path class="f" d="M336,418 V434" marker-end="url(#p)"/>
-<path class="f" d="M256,368 H232 V496 H228" marker-end="url(#p)"/>
+<path class="f" d="M256,368 H132 V434" marker-end="url(#p)"/>
 <path class="f" d="M448,486 H428" marker-end="url(#p)"/>
 <path class="f" d="M336,538 V555 H652 V486 H668" marker-end="url(#p)"/>
 <rect class="ink" x="624" y="230" width="20" height="20"/><text class="tagt" x="634" y="244">1</text>
 <rect class="ink" x="624" y="368" width="20" height="20"/><text class="tagt" x="634" y="382">2</text>
 <rect class="ink" x="346" y="416" width="20" height="20"/><text class="tagt" x="356" y="430">3</text>
-<rect class="ink" x="222" y="420" width="20" height="20"/><text class="tagt" x="232" y="434">3</text>
+<rect class="ink" x="122" y="390" width="20" height="20"/><text class="tagt" x="132" y="404">3</text>
 <rect class="ink" x="642" y="500" width="20" height="20"/><text class="tagt" x="652" y="514">4</text>
 
 <!-- Leyenda -->
 <rect class="ink" x="24" y="574" width="912" height="4"/>
 <rect class="ink" x="24" y="588" width="20" height="20"/><text class="tagt" x="34" y="602">1</text>
-<text x="52" y="603">allowed out: Anthropic, npm, PyPI, GitHub…</text>
+<text x="52" y="603">allowed out: the network chosen per project</text>
 <rect class="ink" x="480" y="588" width="20" height="20"/><text class="tagt" x="490" y="602">2</text>
 <text x="508" y="603">any other destination: blocked</text>
 <rect class="ink" x="24" y="614" width="20" height="20"/><text class="tagt" x="34" y="628">3</text>

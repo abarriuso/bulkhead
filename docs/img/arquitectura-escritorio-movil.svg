@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 808" width="360" height="808" role="img" aria-labelledby="t d">
+<title id="t">Plan 1: desktop version</title>
+<desc id="d">On a Windows PC, Docker Desktop runs one container per project with Claude Code and OpenCode. Each one reaches the internet only through a proxy that filters by domain and lets through Anthropic and VS Code and, with the normal network, npm, PyPI and GitHub, and it can't see the Windows drive or the other projects. The local model is served by LM Studio on Windows or by a llama.cpp container; Open WebUI offers a chat with that model. None of the three goes through the firewall.</desc>
+<style>
+svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#c62a12}
+@media (prefers-color-scheme:dark){svg{--paper:#0a0a0a;--ink:#f2f0eb;--mute:#aeaba3;--box:#171716;--r:#ff4a2e}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;fill:var(--ink)}
+.D{font-family:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:900}
+.h1{font-size:24px}.h2{font-size:20px}.h3{font-size:15px}
+.s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}.w{fill:#ffffff}.n{fill:#0a0a0a}
+.k{font-size:11px;letter-spacing:1.5px;font-weight:700}
+.c{text-anchor:middle}.e{text-anchor:end}
+.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:#c62a12}.yel{fill:#ffd400}
+.box{fill:var(--box);stroke:var(--ink);stroke-width:3}.zd{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:10 6}
+.f{fill:none;stroke:var(--ink);stroke-width:3}.x{fill:none;stroke:var(--r);stroke-width:4}.dash{stroke-dasharray:8 6}
+</style>
+<defs>
+<marker id="p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker>
+</defs>
+
+<rect class="paper" width="360" height="808"/>
+<rect class="ink" x="16" y="16" width="44" height="44"/>
+<text class="D h2 inv c" x="38" y="46">01</text>
+<text class="D h1" x="72" y="47">DESKTOP</text>
+<rect class="ink" x="16" y="74" width="328" height="4"/>
+<rect class="ink" x="240" y="27" width="91" height="22"/>
+<text class="k inv" x="250" y="42">AVAILABLE</text>
+
+<!-- Internet -->
+<text class="k" x="16" y="102">INTERNET</text>
+<rect class="red" x="16" y="112" width="328" height="36"/>
+<text class="D h3 w" x="28" y="135">BLOCKED</text>
+<text class="w e" x="332" y="135">everything else</text>
+<rect class="ink" x="22" y="168" width="322" height="118"/>
+<rect class="box" x="16" y="162" width="322" height="118"/>
+<text class="D h3" x="28" y="186">ALLOWED</text>
+<text x="28" y="208">Anthropic · Claude</text>
+<text x="28" y="226">VS Code, if you use it</text>
+<text x="28" y="244">GitHub · npm · PyPI: normal network</text>
+<text class="s" x="28" y="266">+ FIREWALL_ALLOW</text>
+
+<!-- Proyecto -->
+<text class="k" x="16" y="316">WINDOWS PC · DOCKER DESKTOP</text>
+<rect class="ink" x="22" y="348" width="322" height="204"/>
+<rect class="box" x="16" y="342" width="322" height="204"/>
+<rect class="red" x="16" y="342" width="322" height="26"/>
+<text class="k w" x="28" y="359">OUTBOUND PROXY</text>
+<path class="f" d="M300,342 V292" marker-end="url(#p)"/>
+<text class="D h2" x="28" y="392">PROJECT</text>
+<text class="s e" x="326" y="392">one per project</text>
+<text x="28" y="414">Claude Code · OpenCode</text>
+<text x="28" y="436">■ unprivileged user</text>
+<text x="28" y="454">■ can't see Windows or other projects</text>
+<text x="28" y="472">■ its own sessions and ports</text>
+<text x="28" y="490">■ CPU, memory and process limits</text>
+<text class="s" x="28" y="512">proxy by domain · no DNS</text>
+<text class="s" x="28" y="530">won't start if the firewall fails</text>
+
+<!-- Fuera del cortafuegos -->
+<path class="f" d="M180,552 V592" marker-end="url(#p)"/>
+<rect class="yel" x="16" y="564" width="107" height="22"/>
+<text class="k n" x="26" y="579">NO FIREWALL</text>
+<text class="s" x="196" y="579">agent → local model</text>
+<rect class="ink" x="22" y="604" width="322" height="52"/>
+<rect class="box" x="16" y="598" width="322" height="52"/>
+<text class="D h3" x="28" y="619">LM STUDIO</text>
+<text class="s e" x="326" y="619">optional · GPU · :1234</text>
+<text x="28" y="639">on Windows</text>
+<rect class="ink" x="22" y="672" width="322" height="52"/>
+<rect class="box" x="16" y="666" width="322" height="52"/>
+<text class="D h3" x="28" y="687">LLAMA.CPP</text>
+<text class="s e" x="326" y="687">optional · GPU · :8090</text>
+<text x="28" y="707">downloads from Hugging Face</text>
+<rect class="ink" x="22" y="740" width="322" height="52"/>
+<rect class="box" x="16" y="734" width="322" height="52"/>
+<text class="D h3" x="28" y="755">OPEN WEBUI</text>
+<text class="s e" x="326" y="755">optional · chat · :3100</text>
+<text x="28" y="775">can't reach the projects</text>
+</svg>

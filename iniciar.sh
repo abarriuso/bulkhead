@@ -1386,10 +1386,10 @@ menu_proyectos() {
       else echo apagado; fi
     done
     echo
-    opcion N "Nuevo proyecto" "Vacío, a partir de un repositorio o de una carpeta tuya"
+    opcion N "Nuevo proyecto" "Vacío, de un repositorio o con una carpeta tuya"
     opcion B "Borrar un proyecto" "Avisa si hay cambios sin subir a GitHub"
     if usa chat; then opcion W "Open WebUI" "Chat con tu modelo local en el navegador"; fi
-    opcion R "Qué uso y requisitos" "Cambia lo que usas y mira qué falta por instalar"
+    opcion R "Qué uso y requisitos" "Cambia lo que usas y mira qué falta"
     opcion A "Actualizar" "Últimas versiones de Claude Code y OpenCode"
     opcion P "Apagar todo" "Apaga todos los proyectos. No se pierde nada"
     opcion 0 "Salir" "Los proyectos encendidos siguen funcionando"
