@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias
+        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias pruebas/pantallas.sh
       - name: hadolint
         run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold error - < Dockerfile
       - name: PSScriptAnalyzer
@@ -42,6 +42,8 @@ jobs:
           s=$(sed -n 's/^VERSION_IMAGEN=\(.*\)/\1/p' iniciar.sh)
           echo "Dockerfile=$d iniciar.ps1=$p iniciar.sh=$s docker-compose.yml=$c"
           test -n "$d" && test "$d" = "$p" && test "$d" = "$c" && test "$d" = "$s"
+      - name: Las pantallas de iniciar.sh caben en 80 columnas y 30 líneas
+        run: pruebas/pantallas.sh
       - name: Políticas de los agentes en JSON válido
         run: |
           jq empty plantillas/politica-claude.json
@@ -66,6 +68,9 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\iniciar.ps1", [ref]$tok, [ref]$err)
           $err | ForEach-Object { $_.ToString() }
           if ($err) { exit 1 }
+      - name: Las pantallas de iniciar.ps1 caben en 80 columnas y 30 líneas
+        shell: powershell
+        run: .\pruebas\pantallas.ps1
 
   # Instalador de Windows (Inno Setup): se compila, se prueba instalando y desinstalando
   # sin ventanas, y en main se publica en Releases para descargarlo desde el README.

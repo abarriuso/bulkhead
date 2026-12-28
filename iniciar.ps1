@@ -46,12 +46,25 @@ function Dock {
     $null | & docker @args 2> $null
 }
 
-function Ok($m)    { Write-Host "   OK  " -ForegroundColor Black -BackgroundColor Green -NoNewline; Write-Host "  $m" }
-function Aviso($m) { Write-Host "   !!  " -ForegroundColor Black -BackgroundColor Yellow -NoNewline; Write-Host "  $m" -ForegroundColor Yellow }
-function Fallo($m) { Write-Host "  ERROR" -ForegroundColor White -BackgroundColor Red -NoNewline; Write-Host "  $m" -ForegroundColor Red }
+function AnchoVentana { $n = $Host.UI.RawUI.WindowSize.Width; if ($n -gt 0) { return $n } else { return 80 } }
+
+# Escribe un texto con el cursor ya en la columna $col. Si no cabe, sigue debajo, en la misma
+# columna y sin partir palabras. La sangría del texto se conserva.
+function Escribir([string]$texto, $col, $color = "Gray") {
+    $sangria = $texto -replace '\S.*'
+    $n = [Math]::Max(20, (AnchoVentana) - $col - $sangria.Length - 2)
+    $lineas = [regex]::Matches($texto, "\S.{0,$n}(?!\S)|\S+") | ForEach-Object { $_.Value }
+    Write-Host ($sangria + ($lineas -join ("`n" + " " * $col + $sangria))) -ForegroundColor $color
+}
+
+function Ok($m)    { Write-Host "   OK  " -ForegroundColor Black -BackgroundColor Green -NoNewline; Escribir "  $m" 7 }
+function Aviso($m) { Write-Host "   !!  " -ForegroundColor Black -BackgroundColor Yellow -NoNewline; Escribir "  $m" 7 Yellow }
+function Fallo($m) { Write-Host "  ERROR" -ForegroundColor White -BackgroundColor Red -NoNewline; Escribir "  $m" 7 Red }
 function Paso($m)  { Write-Host ""; Write-Host "   $m" -ForegroundColor White }
-function Nota($m)  { Write-Host "         $m" -ForegroundColor DarkGray }
-function Seccion($m) { Write-Host ""; Write-Host "   $m" -ForegroundColor DarkCyan }
+function Nota($m)  { Escribir "         $m" 0 }
+function Grupo($m) { Write-Host "   $m" -ForegroundColor DarkCyan }
+function Seccion($m) { Write-Host ""; Grupo $m }
+function Dato($nombre, $valor, $color = "Gray") { Write-Host "   $($nombre.PadRight(16))" -NoNewline; Escribir $valor 19 $color }
 
 function Banner {
     Clear-Host
@@ -61,10 +74,10 @@ function Banner {
     Write-Host "   bulkhead                                               " -ForegroundColor White -NoNewline
     Write-Host "│" -ForegroundColor DarkCyan
     Write-Host "  │" -ForegroundColor DarkCyan -NoNewline
-    Write-Host "   Agentes de IA en un entorno aislado para cada uno de   " -ForegroundColor DarkGray -NoNewline
+    Write-Host "   Agentes de IA en un entorno aislado para cada uno de   " -ForegroundColor Gray -NoNewline
     Write-Host "│" -ForegroundColor DarkCyan
     Write-Host "  │" -ForegroundColor DarkCyan -NoNewline
-    Write-Host "   tus proyectos, protegido por un cortafuegos.           " -ForegroundColor DarkGray -NoNewline
+    Write-Host "   tus proyectos, protegido por un cortafuegos.           " -ForegroundColor Gray -NoNewline
     Write-Host "│" -ForegroundColor DarkCyan
     Write-Host "  └──────────────────────────────────────────────────────────┘" -ForegroundColor DarkCyan
 }
@@ -124,8 +137,8 @@ function Esperar-Tecla($titulo, $detalle) {
 
 function Opcion($n, $titulo, $desc) {
     Write-Host "     $n  " -ForegroundColor Cyan -NoNewline
-    Write-Host $titulo.PadRight(24) -NoNewline
-    Write-Host $desc -ForegroundColor DarkGray
+    Write-Host $titulo.PadRight(24) -ForegroundColor White -NoNewline
+    Escribir $desc 32
 }
 
 # ─── Proyectos ────────────────────────────────────────────────────────────────
@@ -391,7 +404,8 @@ function CopiaAntes($p) {
 
 function MenuCopias($p) {
     while ($true) {
-        Banner
+        # Sin la cabecera grande: así las 15 copias caben en 30 líneas.
+        Clear-Host
         Paso "COPIAS DE SEGURIDAD DEL PROYECTO $p"
         Nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas,"
         Nota "fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
@@ -410,7 +424,7 @@ function MenuCopias($p) {
             }
             Write-Host "     $($i + 1)  " -ForegroundColor Cyan -NoNewline
             Write-Host $fecha.PadRight(44) -NoNewline
-            Write-Host $tam -ForegroundColor DarkGray
+            Write-Host $tam -ForegroundColor Gray
         }
         Write-Host ""
         Opcion "C" "Copiar ahora"   "Guarda el estado actual del proyecto"
@@ -450,7 +464,7 @@ function MenuCopias($p) {
 $NombreRed = @{
     estricta = "estricta: solo Anthropic"
     normal   = "normal: Anthropic, GitHub, npm y PyPI"
-    cerrada  = "sin conexión: no sale nada, ni siquiera a Anthropic"
+    cerrada  = "sin conexión: no sale nada, ni a Anthropic"
 }
 
 function RedDe($p) {
@@ -524,7 +538,7 @@ function AplicarAhora {
 # contenedor aparte, sin red y en solo lectura (scripts/secretos). $false = no seguir.
 function RevisarSecretos($ruta) {
     $destino = if (Test-Path -LiteralPath $ruta -PathType Container) { "/x" } else { "/x/" + (Split-Path $ruta -Leaf) }
-    Write-Host "         Buscando claves y contraseñas..." -ForegroundColor DarkGray -NoNewline
+    Write-Host "         Buscando claves y contraseñas..." -ForegroundColor Gray -NoNewline
     $salida = @(Dock run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -u node -v "${ruta}:${destino}:ro" --entrypoint secretos (Imagen) /x)
     $codigo = $LASTEXITCODE
     Limpiar
@@ -632,7 +646,7 @@ function VerActividad($p) {
     # Hora local en formato POSIX (signo al revés): la imagen no tiene zonas horarias.
     $d = [TimeZoneInfo]::Local.GetUtcOffset([datetime]::Now)
     $tz = "LOC{0}{1:00}:{2:00}" -f $(if ($d.Ticks -lt 0) { "+" } else { "-" }), [Math]::Abs($d.Hours), [Math]::Abs($d.Minutes)
-    Dock exec -u root -e "TZ=$tz" (Contenedor $p) actividad | ForEach-Object { Write-Host "     $_" }
+    Dock exec -u root -e "TZ=$tz" (Contenedor $p) actividad | ForEach-Object { Escribir "     $_" 0 }
     Write-Host ""
     Nota "¿Algo que no esperabas? Con la opción 9 vuelves a una copia anterior."
     Write-Host ""
@@ -705,9 +719,9 @@ function MenuProyecto($p) {
     $pu = Puertos (Desplazamiento $p)
     $c = Contenedor $p
     while ($true) {
-        Banner
-        Write-Host ""
-        Write-Host "   Comprobando el estado..." -ForegroundColor DarkGray -NoNewline
+        # Sin la cabecera grande: con todo activado, el menú ocupa justo 30 líneas.
+        Clear-Host
+        Write-Host "   Comprobando el estado..." -ForegroundColor Gray -NoNewline
         $estado = (Dock exec -u node $c ia --estado) -split "\|"
         Limpiar
         $modelo = if ($estado.Count -ge 1 -and $estado[0]) { $estado[0] } else { "desconocido" }
@@ -722,33 +736,19 @@ function MenuProyecto($p) {
 
         Write-Host "   PROYECTO  " -ForegroundColor DarkCyan -NoNewline
         Write-Host $p -ForegroundColor White
-        Write-Host ""
-        Write-Host "   Archivos        " -ForegroundColor DarkGray -NoNewline
         $lectura = $carpeta -and (ModoCarpeta $p) -eq "lectura"
-        if ($lectura) {
-            Write-Host "dentro de Docker" -ForegroundColor Green -NoNewline
-            Write-Host "  ·  lee $carpeta en /entrada (solo lectura)" -ForegroundColor DarkGray
-        } elseif ($carpeta) { Write-Host "$carpeta  (carpeta compartida con Windows)" -ForegroundColor Yellow }
-        else { Write-Host "dentro de Docker, aislados de tu PC" -ForegroundColor Green }
-        Write-Host "   Navegador       " -ForegroundColor DarkGray -NoNewline
-        Write-Host ("http://localhost:{0}   :{1}   :{2}" -f $pu[0], $pu[1], $pu[2])
-        Nota "        (dentro del proyecto son los puertos 3000, 5173 y 8080)"
-        Write-Host "   Internet        " -ForegroundColor DarkGray -NoNewline
-        Write-Host "$($NombreRed[$redP]) (opción I)" -ForegroundColor $(if ($redP -eq "normal") { "Yellow" } else { "Green" })
+        if ($lectura) { Dato "Archivos" "dentro de Docker  ·  lee $carpeta en /entrada (solo lectura)" Green }
+        elseif ($carpeta) { Dato "Archivos" "$carpeta  (carpeta compartida con Windows)" Yellow }
+        else { Dato "Archivos" "dentro de Docker, aislados de tu PC" Green }
+        Dato "Navegador" ("http://localhost:{0}   :{1}   :{2}" -f $pu[0], $pu[1], $pu[2])
+        Dato "" "(dentro del proyecto son los puertos 3000, 5173 y 8080)"
+        Dato "Internet" "$($NombreRed[$redP]) (opción I)" $(if ($redP -eq "normal") { "Yellow" } else { "Green" })
         if ($redP -eq "normal") {
-            Write-Host "   GitHub          " -ForegroundColor DarkGray -NoNewline
-            if ($gh) { Write-Host "conectado como $gh" -ForegroundColor Green } else { Write-Host "sin conectar (opción 6)" -ForegroundColor DarkGray }
+            if ($gh) { Dato "GitHub" "conectado como $gh" Green } else { Dato "GitHub" "sin conectar (opción 6)" }
         }
-        Write-Host "   Copias          " -ForegroundColor DarkGray -NoNewline
-        Write-Host "automáticas antes de cada sesión, fuera del alcance del agente (opción 9)" -ForegroundColor Green
-        if ($local) {
-            Write-Host "   Modelo local    " -ForegroundColor DarkGray -NoNewline
-            Write-Host $modelo -ForegroundColor $(if ($hayModelo) { "Green" } else { "DarkGray" })
-        }
-        if ($claude) {
-            Write-Host "   API Anthropic   " -ForegroundColor DarkGray -NoNewline
-            Write-Host $api -ForegroundColor $(if ($hayApi) { "Green" } else { "DarkGray" })
-        }
+        Dato "Copias" "automáticas, fuera del alcance del agente (opción 9)" Green
+        if ($local) { Dato "Modelo local" $modelo $(if ($hayModelo) { "Green" } else { "Gray" }) }
+        if ($claude) { Dato "API Anthropic" $api $(if ($hayApi) { "Green" } else { "Gray" }) }
         if ($carpeta -and -not $lectura) {
             foreach ($riesgo in @(RiesgosCarpeta $carpeta)) { Aviso "En la carpeta compartida hay $riesgo" }
         }
@@ -756,26 +756,24 @@ function MenuProyecto($p) {
         Seccion "TRABAJAR CON IA"
         if ($claude) {
             Opcion 1 "Claude Code"          "Con tu cuenta de Claude (Pro, Max o Team)"
-            Opcion 2 "Claude Code autónomo" "No pide permiso. Solo con proyectos y repositorios de confianza"
+            Opcion 2 "Claude Code autónomo" "No pide permiso. Solo proyectos de confianza"
         }
-        if ($local) { Opcion 3 "OpenCode local" "Con tu modelo local. Gratis; el modelo corre en tu PC" }
-        Seccion "HERRAMIENTAS"
-        Opcion 4 "Terminal"             "Línea de comandos del proyecto: git, gh, npm, python..."
+        if ($local) { Opcion 3 "OpenCode local" "Con tu modelo local: gratis y en tu PC" }
+        Grupo "HERRAMIENTAS"
+        Opcion 4 "Terminal"             "Línea de comandos: git, gh, npm, python..."
         if (Usa "vscode") { Opcion 5 "VS Code" "Abre el proyecto en el editor" }
-        if ($redP -eq "normal") { Opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios" }
-        Opcion "F" "Archivos"           "Mete archivos de tu PC en el proyecto, o sácalos"
-        Seccion "CONTROL"
-        Opcion 9 "Copias de seguridad"  "Vuelve a como estaba el proyecto antes de una sesión"
-        Opcion "V" "Ver actividad"      "Archivos cambiados y conexiones, también las bloqueadas"
+        if ($redP -eq "normal") { Opcion 6 "Conectar GitHub" "Para repositorios privados y subir cambios" }
+        Opcion "F" "Archivos"           "Mete archivos en el proyecto, o sácalos"
+        Grupo "CONTROL"
+        Opcion 9 "Copias de seguridad"  "Vuelve a como estaba antes de una sesión"
+        Opcion "V" "Ver actividad"      "Cambios y conexiones, también las bloqueadas"
         Opcion "I" "Internet"           "A dónde puede conectarse este proyecto"
         if ($claude -or $local) {
-            Seccion "AVANZADO"
-            if ($claude) { Opcion 7 "Claude Code con API" "Pago por uso. Necesita ANTHROPIC_API_KEY en .env" }
+            Grupo "AVANZADO"
+            if ($claude) { Opcion 7 "Claude Code con API" "Pago por uso, con ANTHROPIC_API_KEY en .env" }
             if ($local) { Opcion 8 "Modelos locales" "Lista los modelos del servidor local" }
         }
-        Write-Host ""
         Opcion 0 "Volver a proyectos"   "El proyecto sigue encendido"
-        Write-Host ""
         Nota "Cada herramienta se abre en una pestaña nueva y este menú sigue aquí."
         Write-Host ""
         $op = Leer "   Elige una opción y pulsa Enter"
@@ -1020,15 +1018,16 @@ function MenuProyectos {
         if ($lista.Count -eq 0) {
             Nota "Todavía no tienes ninguno. Crea el primero con la opción N."
         }
+        $ancho = [Math]::Max(24, ($lista | ForEach-Object { $_.Nombre.Length + 2 } | Measure-Object -Maximum).Maximum)
         for ($i = 0; $i -lt $lista.Count; $i++) {
             $pr = $lista[$i]
             Write-Host "     $($i + 1)  " -ForegroundColor Cyan -NoNewline
-            Write-Host $pr.Nombre.PadRight(24) -NoNewline
+            Write-Host $pr.Nombre.PadRight($ancho) -ForegroundColor White -NoNewline
             if ($pr.Encendido) {
                 Write-Host "encendido" -ForegroundColor Green -NoNewline
-                if ($null -ne $pr.Desplazamiento) { Write-Host ("   http://localhost:{0}" -f (Puertos $pr.Desplazamiento)[0]) -ForegroundColor DarkGray } else { Write-Host "" }
+                if ($null -ne $pr.Desplazamiento) { Write-Host ("   http://localhost:{0}" -f (Puertos $pr.Desplazamiento)[0]) -ForegroundColor Gray } else { Write-Host "" }
             } else {
-                Write-Host "apagado" -ForegroundColor DarkGray
+                Write-Host "apagado" -ForegroundColor Gray
             }
         }
         Write-Host ""
@@ -1172,9 +1171,9 @@ function ElegirUsos {
             $k = $claves[$i]
             $marcado = $sel -contains $k
             Write-Host "     $($i + 1)  " -ForegroundColor Cyan -NoNewline
-            Write-Host $(if ($marcado) { "[x] " } else { "[ ] " }) -ForegroundColor $(if ($marcado) { "Green" } else { "DarkGray" }) -NoNewline
+            Write-Host $(if ($marcado) { "[x] " } else { "[ ] " }) -ForegroundColor $(if ($marcado) { "Green" } else { "Gray" }) -NoNewline
             Write-Host $Catalogo[$k][0].PadRight(22) -ForegroundColor $(if ($marcado) { "White" } else { "Gray" }) -NoNewline
-            Write-Host $Catalogo[$k][1] -ForegroundColor DarkGray
+            Escribir $Catalogo[$k][1] 34
         }
         $conModelo = ($sel -contains "local") -or ($sel -contains "chat")
         if ($conModelo) {
@@ -1183,7 +1182,7 @@ function ElegirUsos {
         }
         Write-Host ""
         Opcion "R" "Salida a internet" "$($Redes[$red][0])   (R para cambiar)"
-        Nota "                                $($Redes[$red][1])"
+        Opcion " " "" $Redes[$red][1]
         Write-Host ""
         if ($sel -contains "claude" -and -not $conModelo) {
             Ok "Solo Claude: los agentes no pueden conectarse a nada de tu PC"
@@ -1483,11 +1482,12 @@ function Requisitos {
 }
 
 function DibujarRequisitos($items, $acciones, $listo) {
-    Banner
+    # Sin la cabecera grande, para que quepa en 30 líneas con varias cosas por arreglar.
+    Clear-Host
     Seccion "LO QUE VAS A USAR"
-    Write-Host "     " -NoNewline
-    Write-Host (($script:Usos | ForEach-Object { $Catalogo[$_][0] }) -join "  ·  ") -NoNewline
-    if (UsaModelo) { Write-Host "   ($($Servidores[$script:Servidor]))" -ForegroundColor DarkGray } else { Write-Host "" }
+    $usados = ($script:Usos | ForEach-Object { $Catalogo[$_][0] }) -join "  ·  "
+    if (UsaModelo) { $usados += "   ($($Servidores[$script:Servidor]))" }
+    Escribir "     $usados" 0
     Seccion "LO QUE NECESITAS"
     foreach ($it in $items) {
         $marca, $fondo, $texto = switch ($it.Estado) {
@@ -1500,7 +1500,7 @@ function DibujarRequisitos($items, $acciones, $listo) {
         Write-Host "   " -NoNewline
         Write-Host $marca -BackgroundColor $fondo -ForegroundColor $texto -NoNewline
         Write-Host ("  " + $it.Nombre.PadRight(28)) -NoNewline
-        Write-Host $it.Detalle -ForegroundColor $(if ($it.Estado -eq "falta") { "Gray" } else { "DarkGray" })
+        Escribir $it.Detalle 37 $(if ($it.Estado -eq "falta") { "White" } else { "Gray" })
         $i = [array]::IndexOf($acciones, $it)
         if ($i -ge 0) {
             Write-Host "            " -NoNewline

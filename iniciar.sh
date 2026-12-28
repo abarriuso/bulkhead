@@ -25,28 +25,47 @@ NOMBRE_VALIDO='^[a-z][a-z0-9-]{0,29}$'
 IMAGEN_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.12.4
 
 if [ -t 1 ]; then
-  VERDE=$'\e[32m' ROJO=$'\e[31m' AMARILLO=$'\e[33m' GRIS=$'\e[90m' CIAN=$'\e[36m' BLANCO=$'\e[1;37m' NORMAL=$'\e[0m'
+  VERDE=$'\e[32m' ROJO=$'\e[31m' AMARILLO=$'\e[33m' CIAN=$'\e[36m' NEGRITA=$'\e[1m' NORMAL=$'\e[0m'
   F_OK=$'\e[30;42m' F_NO=$'\e[97;41m' F_AV=$'\e[30;43m' F_IN=$'\e[97;46m' F_ES=$'\e[97;100m' F_NUM=$'\e[97;46m'
 else
-  VERDE='' ROJO='' AMARILLO='' GRIS='' CIAN='' BLANCO='' NORMAL='' F_OK='' F_NO='' F_AV='' F_IN='' F_ES='' F_NUM=''
+  VERDE='' ROJO='' AMARILLO='' CIAN='' NEGRITA='' NORMAL='' F_OK='' F_NO='' F_AV='' F_IN='' F_ES='' F_NUM=''
 fi
 
-ok()      { printf '   %s OK %s  %s\n' "$F_OK" "$NORMAL" "$*"; }
-aviso()   { printf '   %s !! %s  %s%s%s\n' "$F_AV" "$NORMAL" "$AMARILLO" "$*" "$NORMAL"; }
-fallo()   { printf '   %s NO %s  %s%s%s\n' "$F_NO" "$NORMAL" "$ROJO" "$*" "$NORMAL"; }
-nota()    { printf '         %s%s%s\n' "$GRIS" "$*" "$NORMAL"; }
-seccion() { printf '\n   %s%s%s\n' "$CIAN" "$*" "$NORMAL"; }
+# Escribe un texto con el cursor ya en la columna $1. Si no cabe, sigue debajo, en la misma
+# columna y sin partir palabras. La sangría del texto se conserva.
+escribir() {
+  local sangria=${2%%[! ]*} margen n resto
+  printf -v margen '%*s%s' "$1" '' "$sangria"
+  n=$((${COLUMNS:-80} - ${#margen} - 1))
+  if [ "$n" -lt 20 ]; then n=20; fi
+  resto=${2#"$sangria"}
+  printf '%s%s' "${3:-}" "$sangria"
+  while [[ $resto =~ ^(.{1,$n})(\ +|$) || $resto =~ ^([^\ ]+)\ * ]]; do
+    printf '%s' "${BASH_REMATCH[1]}"
+    resto=${resto:${#BASH_REMATCH[0]}}
+    if [ -n "$resto" ]; then printf '\n%s' "$margen"; fi
+  done
+  printf '%s\n' "$NORMAL"
+}
+
+ok()      { printf '   %s OK %s' "$F_OK" "$NORMAL"; escribir 7 "  $*"; }
+aviso()   { printf '   %s !! %s' "$F_AV" "$NORMAL"; escribir 7 "  $*" "$AMARILLO"; }
+fallo()   { printf '   %s NO %s' "$F_NO" "$NORMAL"; escribir 7 "  $*" "$ROJO"; }
+nota()    { escribir 0 "         $*"; }
+grupo()   { printf '   %s%s%s\n' "$CIAN" "$*" "$NORMAL"; }
+seccion() { echo; grupo "$@"; }
 # printf cuenta bytes, no letras: con tildes descuadraría las columnas.
 if [ "$(locale charmap 2>/dev/null)" != UTF-8 ]; then export LC_ALL=C.UTF-8; fi
 ancho()   { printf '%s%*s' "$1" $((${#1} < $2 ? $2 - ${#1} : 1)) ''; }
-opcion()  { printf '     %s%-2s%s %s%s%s%s\n' "$CIAN" "$1" "$NORMAL" "$(ancho "$2" 24)" "$GRIS" "${3:-}" "$NORMAL"; }
+opcion()  { printf '     %s%-2s%s %s%s%s' "$CIAN" "$1" "$NORMAL" "$NEGRITA" "$(ancho "$2" 24)" "$NORMAL"; escribir 32 "${3:-}"; }
+dato()    { printf '   %-16s' "$1"; escribir 19 "$2" "${3:-}"; }
 
 banner() {
   clear 2>/dev/null || true
   printf '\n  %s┌──────────────────────────────────────────────────────────┐%s\n' "$CIAN" "$NORMAL"
-  printf '  %s│%s   %sbulkhead%s                                               %s│%s\n' "$CIAN" "$NORMAL" "$BLANCO" "$NORMAL" "$CIAN" "$NORMAL"
-  printf '  %s│%s   %sAgentes de IA en un entorno aislado para cada uno de%s   %s│%s\n' "$CIAN" "$NORMAL" "$GRIS" "$NORMAL" "$CIAN" "$NORMAL"
-  printf '  %s│%s   %stus proyectos, protegido por un cortafuegos.%s           %s│%s\n' "$CIAN" "$NORMAL" "$GRIS" "$NORMAL" "$CIAN" "$NORMAL"
+  printf '  %s│%s   %sbulkhead%s                                               %s│%s\n' "$CIAN" "$NORMAL" "$NEGRITA" "$NORMAL" "$CIAN" "$NORMAL"
+  printf '  %s│%s   Agentes de IA en un entorno aislado para cada uno de   %s│%s\n' "$CIAN" "$NORMAL" "$CIAN" "$NORMAL"
+  printf '  %s│%s   tus proyectos, protegido por un cortafuegos.           %s│%s\n' "$CIAN" "$NORMAL" "$CIAN" "$NORMAL"
   printf '  %s└──────────────────────────────────────────────────────────┘%s\n' "$CIAN" "$NORMAL"
 }
 
@@ -206,8 +225,9 @@ elegir_usos() {
     echo
     for i in "${!CLAVES[@]}"; do
       k=${CLAVES[$i]}
-      if [[ ",$sel," == *",$k,"* ]]; then marca="${VERDE}[x]${NORMAL}"; else marca="${GRIS}[ ]${NORMAL}"; fi
-      printf '     %s%s%s  %s %s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$marca" "$(ancho "${TITULO[$k]}" 22)" "$GRIS" "${DESC[$k]}" "$NORMAL"
+      if [[ ",$sel," == *",$k,"* ]]; then marca="${VERDE}[x]${NORMAL}"; else marca="[ ]"; fi
+      printf '     %s%s%s  %s %s' "$CIAN" $((i + 1)) "$NORMAL" "$marca" "$(ancho "${TITULO[$k]}" 22)"
+      escribir 34 "${DESC[$k]}"
     done
     con_modelo=0
     if [[ ",$sel," == *,local,* || ",$sel," == *,chat,* ]]; then con_modelo=1; fi
@@ -218,10 +238,10 @@ elegir_usos() {
     echo
     if [ "$red" = estricta ]; then
       opcion R "Salida a internet" "Estricta   (R para cambiar)"
-      nota "                                Solo Anthropic. Sin GitHub, npm ni PyPI: tus datos solo pueden ir a Claude"
+      opcion "" "" "Solo Anthropic. Sin GitHub, npm ni PyPI: tus datos solo pueden ir a Claude"
     else
       opcion R "Salida a internet" "Normal   (R para cambiar)"
-      nota "                                Anthropic, GitHub, npm y PyPI: para programar con repositorios y dependencias"
+      opcion "" "" "Anthropic, GitHub, npm y PyPI: para programar con repositorios y dependencias"
     fi
     echo
     if [[ ",$sel," == *,claude,* ]] && [ "$con_modelo" = 0 ]; then
@@ -537,26 +557,27 @@ requisitos() {
 ACCIONES=()
 dibujar_requisitos() {
   local listo=$1 i n=0 marca color u partes=() texto=""
-  banner
+  # Sin la cabecera grande, para que quepa en 30 líneas con varias cosas por arreglar.
+  clear 2>/dev/null || true
   seccion "LO QUE VAS A USAR"
   IFS=',' read -ra partes <<<"$USOS"
   for u in "${partes[@]}"; do texto="${texto:+$texto  ·  }${TITULO[$u]}"; done
-  printf '     %s' "$texto"
-  if usa_modelo; then printf '   %s(%s)%s' "$GRIS" "${NOMBRE_SERVIDOR[$SERVIDOR]}" "$NORMAL"; fi
-  echo
-  if red_estricta; then printf '     %sInternet: estricta, solo Anthropic%s\n' "$GRIS" "$NORMAL"
-  else printf '     %sInternet: normal, Anthropic, GitHub, npm y PyPI%s\n' "$GRIS" "$NORMAL"; fi
+  if usa_modelo; then texto+="   (${NOMBRE_SERVIDOR[$SERVIDOR]})"; fi
+  escribir 0 "     $texto"
+  if red_estricta; then echo "     Internet: estricta, solo Anthropic"
+  else echo "     Internet: normal, Anthropic, GitHub, npm y PyPI"; fi
   seccion "LO QUE NECESITAS"
   ACCIONES=()
   for i in "${!REQ_NOMBRE[@]}"; do
     case "${REQ_ESTADO[$i]}" in
-      ok) marca="$F_OK OK $NORMAL" color=$GRIS ;;
-      falta) marca="$F_NO NO $NORMAL" color=$NORMAL ;;
-      aviso) marca="$F_AV !! $NORMAL" color=$GRIS ;;
-      info) marca="$F_IN i  $NORMAL" color=$GRIS ;;
-      *) marca="$F_ES .. $NORMAL" color=$GRIS ;;
+      ok) marca="$F_OK OK $NORMAL" color='' ;;
+      falta) marca="$F_NO NO $NORMAL" color=$NEGRITA ;;
+      aviso) marca="$F_AV !! $NORMAL" color='' ;;
+      info) marca="$F_IN i  $NORMAL" color='' ;;
+      *) marca="$F_ES .. $NORMAL" color='' ;;
     esac
-    printf '   %s  %s%s%s%s\n' "$marca" "$(ancho "${REQ_NOMBRE[$i]}" 28)" "$color" "${REQ_DETALLE[$i]}" "$NORMAL"
+    printf '   %s  %s' "$marca" "$(ancho "${REQ_NOMBRE[$i]}" 28)"
+    escribir 37 "${REQ_DETALLE[$i]}" "$color"
     if [ -n "${REQ_ACCION[$i]}" ] && [[ ${REQ_ESTADO[$i]} == falta || ${REQ_ESTADO[$i]} == aviso ]] && [ "$n" -lt 9 ]; then
       n=$((n + 1))
       ACCIONES+=("${REQ_ACCION[$i]}")
@@ -815,8 +836,9 @@ copia_antes() {
 menu_copias() {
   local p=$1 lista=() i op nombre tam fecha r
   while true; do
-    banner
-    printf '\n   %sCOPIAS DE SEGURIDAD DEL PROYECTO %s%s\n' "$BLANCO" "$p" "$NORMAL"
+    # Sin la cabecera grande: así las 15 copias caben en 30 líneas.
+    clear 2>/dev/null || true
+    printf '\n   %sCOPIAS DE SEGURIDAD DEL PROYECTO %s%s\n' "$NEGRITA" "$p" "$NORMAL"
     nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas,"
     nota "fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
     nota "No incluyen node_modules ni .venv (se reinstalan con npm install o pip)."
@@ -830,7 +852,7 @@ menu_copias() {
         # El nombre lleva la hora UTC.
         fecha="$(date -d "${nombre:0:10} ${nombre:11:2}:${nombre:13:2} UTC" '+%d/%m/%Y  %H:%M')   (${BASH_REMATCH[6]})"
       fi
-      printf '     %s%-2s%s %-44s%s%s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$fecha" "$GRIS" "$tam" "$NORMAL"
+      printf '     %s%-2s%s %-44s%s\n' "$CIAN" $((i + 1)) "$NORMAL" "$fecha" "$tam"
     done
     echo
     opcion C "Copiar ahora" "Guarda el estado actual del proyecto"
@@ -867,7 +889,7 @@ menu_copias() {
 declare -A NOMBRE_RED=(
   [estricta]="estricta: solo Anthropic"
   [normal]="normal: Anthropic, GitHub, npm y PyPI"
-  [cerrada]="sin conexión: no sale nada, ni siquiera a Anthropic")
+  [cerrada]="sin conexión: no sale nada, ni a Anthropic")
 
 red_de() {
   local r
@@ -884,7 +906,7 @@ fijar_red() { mkdir -p "$DIR_PROYECTOS" && echo "$2" >"$DIR_PROYECTOS/$1.red"; }
 menu_red() {
   local p=$1 op nueva=""
   banner
-  printf '\n   %sINTERNET DEL PROYECTO %s%s\n' "$BLANCO" "$p" "$NORMAL"
+  printf '\n   %sINTERNET DEL PROYECTO %s%s\n' "$NEGRITA" "$p" "$NORMAL"
   nota "Ahora: ${NOMBRE_RED[$(red_de "$p")]}"
   nota "El cambio es solo para este proyecto."
   echo
@@ -948,7 +970,7 @@ aplicar_ahora() {
 revisar_secretos() {
   local ruta=$1 destino=/x salida st n l
   if [ ! -d "$ruta" ]; then destino="/x/$(basename "$ruta")"; fi
-  printf '         %sBuscando claves y contraseñas...%s' "$GRIS" "$NORMAL"
+  printf '         Buscando claves y contraseñas...'
   salida=$(dk run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
     -u "$(id -u):$(id -g)" -v "$ruta:$destino:ro" --entrypoint secretos "$(imagen)" /x)
   st=$?
@@ -976,7 +998,7 @@ menu_archivos() {
   local p=$1 op
   while true; do
     banner
-    printf '\n   %sARCHIVOS DEL PROYECTO %s%s\n' "$BLANCO" "$p" "$NORMAL"
+    printf '\n   %sARCHIVOS DEL PROYECTO %s%s\n' "$NEGRITA" "$p" "$NORMAL"
     nota "Copia archivos entre tu equipo y el proyecto sin compartir ninguna carpeta."
     echo
     opcion 1 "Meter en el proyecto" "Copia un archivo o una carpeta de tu equipo. El original no se toca"
@@ -1046,13 +1068,13 @@ sacar_archivos() {
 ver_actividad() {
   local l desfase
   banner
-  printf '\n   %sACTIVIDAD DEL PROYECTO %s%s\n' "$BLANCO" "$1" "$NORMAL"
+  printf '\n   %sACTIVIDAD DEL PROYECTO %s%s\n' "$NEGRITA" "$1" "$NORMAL"
   nota "Qué archivos han cambiado y a dónde se ha intentado conectar."
   echo
   # Hora local en formato POSIX (signo al revés): la imagen no tiene zonas horarias.
   desfase=$(date +%:z)
   if [[ $desfase == -* ]]; then desfase="+${desfase#-}"; else desfase="-${desfase#+}"; fi
-  dk exec -u root -e "TZ=LOC$desfase" "$(contenedor "$1")" actividad | while IFS= read -r l; do printf '     %s\n' "$l"; done
+  dk exec -u root -e "TZ=LOC$desfase" "$(contenedor "$1")" actividad | while IFS= read -r l; do escribir 0 "     $l"; done
   echo
   nota "¿Algo que no esperabas? Con la opción 9 vuelves a una copia anterior."
   echo
@@ -1113,8 +1135,9 @@ menu_proyecto() {
   c=$(contenedor "$p")
   n=$(desplazamiento "$p")
   while true; do
-    banner
-    printf '\n   %sComprobando el estado...%s' "$GRIS" "$NORMAL"
+    # Sin la cabecera grande: con todo activado, el menú ocupa justo 30 líneas.
+    clear 2>/dev/null || true
+    printf '   Comprobando el estado...'
     estado=$(dk exec -u node "$c" ia --estado)
     printf '\r%78s\r' ''
     IFS='|' read -r modelo api gh <<<"$estado"
@@ -1125,23 +1148,21 @@ menu_proyecto() {
     lectura=0
     if [ -n "$carpeta" ] && [ "$(modo_carpeta "$p")" = lectura ]; then lectura=1; fi
 
-    printf '   %sPROYECTO%s  %s%s%s\n\n' "$CIAN" "$NORMAL" "$BLANCO" "$p" "$NORMAL"
-    printf '   %sArchivos        %s' "$GRIS" "$NORMAL"
-    if [ "$lectura" = 1 ]; then printf '%sdentro de Docker%s  %s·  lee %s en /entrada (solo lectura)%s\n' "$VERDE" "$NORMAL" "$GRIS" "$carpeta" "$NORMAL"
-    elif [ -n "$carpeta" ]; then printf '%s%s  (carpeta compartida con el equipo)%s\n' "$AMARILLO" "$carpeta" "$NORMAL"
-    else printf '%sdentro de Docker, aislados de tu equipo%s\n' "$VERDE" "$NORMAL"; fi
-    printf '   %sNavegador       %shttp://localhost:%d   :%d   :%d\n' "$GRIS" "$NORMAL" $((3000 + n)) $((5173 + n)) $((8080 + n))
-    nota "        (dentro del proyecto son los puertos 3000, 5173 y 8080)"
-    printf '   %sInternet        %s' "$GRIS" "$NORMAL"
+    printf '   %sPROYECTO%s  %s%s%s\n' "$CIAN" "$NORMAL" "$NEGRITA" "$p" "$NORMAL"
+    if [ "$lectura" = 1 ]; then dato Archivos "dentro de Docker  ·  lee $carpeta en /entrada (solo lectura)" "$VERDE"
+    elif [ -n "$carpeta" ]; then dato Archivos "$carpeta  (carpeta compartida con el equipo)" "$AMARILLO"
+    else dato Archivos "dentro de Docker, aislados de tu equipo" "$VERDE"; fi
+    dato Navegador "http://localhost:$((3000 + n))   :$((5173 + n))   :$((8080 + n))"
+    dato "" "(dentro del proyecto son los puertos 3000, 5173 y 8080)"
     if [ "$redp" = normal ]; then color=$AMARILLO; else color=$VERDE; fi
-    printf '%s%s (opción I)%s\n' "$color" "${NOMBRE_RED[$redp]}" "$NORMAL"
+    dato Internet "${NOMBRE_RED[$redp]} (opción I)" "$color"
     if [ "$redp" = normal ]; then
-      if [ -n "$gh" ]; then printf '   %sGitHub          %s%sconectado como %s%s\n' "$GRIS" "$NORMAL" "$VERDE" "$gh" "$NORMAL"
-      else printf '   %sGitHub          %ssin conectar (opción 6)\n' "$GRIS" "$NORMAL"; fi
+      if [ -n "$gh" ]; then dato GitHub "conectado como $gh" "$VERDE"
+      else dato GitHub "sin conectar (opción 6)"; fi
     fi
-    printf '   %sCopias          %s%sautomáticas antes de cada sesión, fuera del alcance del agente (opción 9)%s\n' "$GRIS" "$NORMAL" "$VERDE" "$NORMAL"
-    if usa local; then printf '   %sModelo local    %s%s\n' "$GRIS" "$NORMAL" "${modelo:-desconocido}"; fi
-    if [ "$claude" = 1 ]; then printf '   %sAPI Anthropic   %s%s\n' "$GRIS" "$NORMAL" "${api:-desconocido}"; fi
+    dato Copias "automáticas, fuera del alcance del agente (opción 9)" "$VERDE"
+    if usa local; then dato "Modelo local" "${modelo:-desconocido}"; fi
+    if [ "$claude" = 1 ]; then dato "API Anthropic" "${api:-desconocido}"; fi
     if [ -n "$carpeta" ] && [ "$lectura" = 0 ]; then
       while IFS= read -r riesgo; do [ -n "$riesgo" ] && aviso "En la carpeta compartida hay $riesgo"; done < <(riesgos_carpeta "$carpeta")
     fi
@@ -1149,27 +1170,25 @@ menu_proyecto() {
     seccion "TRABAJAR CON IA"
     if [ "$claude" = 1 ]; then
       opcion 1 "Claude Code" "Con tu cuenta de Claude (Pro, Max o Team)"
-      opcion 2 "Claude Code autónomo" "No pide permiso. Solo con proyectos y repositorios de confianza"
+      opcion 2 "Claude Code autónomo" "No pide permiso. Solo proyectos de confianza"
     fi
-    if usa local; then opcion 3 "OpenCode local" "Con tu modelo local. Gratis; el modelo corre en tu equipo"; fi
-    seccion "HERRAMIENTAS"
-    opcion 4 "Terminal" "Línea de comandos del proyecto: git, gh, npm, python..."
+    if usa local; then opcion 3 "OpenCode local" "Con tu modelo local: gratis y en tu equipo"; fi
+    grupo "HERRAMIENTAS"
+    opcion 4 "Terminal" "Línea de comandos: git, gh, npm, python..."
     if usa vscode; then opcion 5 "VS Code" "Abre el proyecto en el editor"; fi
-    if [ "$redp" = normal ]; then opcion 6 "Conectar GitHub" "Para descargar repositorios privados y subir cambios"; fi
-    opcion F "Archivos" "Mete archivos de tu equipo en el proyecto, o sácalos"
-    seccion "CONTROL"
-    opcion 9 "Copias de seguridad" "Vuelve a como estaba el proyecto antes de una sesión"
-    opcion V "Ver actividad" "Archivos cambiados y conexiones, también las bloqueadas"
+    if [ "$redp" = normal ]; then opcion 6 "Conectar GitHub" "Para repositorios privados y subir cambios"; fi
+    opcion F "Archivos" "Mete archivos en el proyecto, o sácalos"
+    grupo "CONTROL"
+    opcion 9 "Copias de seguridad" "Vuelve a como estaba antes de una sesión"
+    opcion V "Ver actividad" "Cambios y conexiones, también las bloqueadas"
     opcion I "Internet" "A dónde puede conectarse este proyecto"
     if [ "$claude" = 1 ] || usa local; then
-      seccion "AVANZADO"
-      if [ "$claude" = 1 ]; then opcion 7 "Claude Code con API" "Pago por uso. Necesita ANTHROPIC_API_KEY en .env"; fi
+      grupo "AVANZADO"
+      if [ "$claude" = 1 ]; then opcion 7 "Claude Code con API" "Pago por uso, con ANTHROPIC_API_KEY en .env"; fi
       if usa local; then opcion 8 "Modelos locales" "Lista los modelos del servidor local"; fi
     fi
-    echo
     opcion 0 "Volver a proyectos" "El proyecto sigue encendido"
-    echo
-    nota "Cada herramienta se abre en esta terminal; al cerrarla vuelves a este menú."
+    nota "Cada herramienta se abre en esta terminal; al cerrarla vuelves aquí."
     echo
     op=$(leer "Elige una opción y pulsa Enter:")
     op=${op// /}; op=${op^^}
@@ -1208,7 +1227,7 @@ menu_proyecto() {
 nuevo_proyecto() {
   local nombre url="" donde red_propia=""
   banner
-  printf '\n   %sNUEVO PROYECTO%s\n' "$BLANCO" "$NORMAL"
+  printf '\n   %sNUEVO PROYECTO%s\n' "$NEGRITA" "$NORMAL"
   nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus"
   nota "sesiones y su historial de git. Los agentes de un proyecto no ven los de otro."
   echo
@@ -1265,7 +1284,7 @@ nuevo_proyecto() {
 borrar_proyecto() {
   local p conf carpeta pendiente
   banner
-  printf '\n   %sBORRAR UN PROYECTO%s\n' "$BLANCO" "$NORMAL"
+  printf '\n   %sBORRAR UN PROYECTO%s\n' "$NEGRITA" "$NORMAL"
   nota "Se borran el contenedor, todos los archivos del proyecto, sus sesiones y sus copias."
   nota "No se puede deshacer."
   nota "Lo que esté subido a GitHub no se pierde."
@@ -1299,7 +1318,7 @@ borrar_proyecto() {
 
 abrir_openwebui() {
   banner
-  printf '\n   %sOPEN WEBUI%s\n' "$BLANCO" "$NORMAL"
+  printf '\n   %sOPEN WEBUI%s\n' "$NEGRITA" "$NORMAL"
   nota "Chat con tu modelo local en el navegador. No es un agente: no ve tus proyectos."
   nota "La primera vez pide crear una cuenta, que se guarda solo en este equipo."
   echo
@@ -1323,7 +1342,7 @@ parar_todo() {
 actualizar() {
   local p
   banner
-  printf '\n   %sACTUALIZAR EL ENTORNO%s\n' "$BLANCO" "$NORMAL"
+  printf '\n   %sACTUALIZAR EL ENTORNO%s\n' "$NEGRITA" "$NORMAL"
   nota "Descarga las últimas versiones de Claude Code, OpenCode y las herramientas."
   nota "Tus proyectos y sesiones no se tocan."
   echo
@@ -1346,7 +1365,7 @@ preparar_docker() {
 }
 
 menu_proyectos() {
-  local lista=() i op p nueva
+  local lista=() i op p nueva ancho
   nueva=$(version_nueva)
   while true; do
     banner
@@ -1358,11 +1377,13 @@ menu_proyectos() {
     mapfile -t lista < <(proyectos)
     seccion "TUS PROYECTOS"
     if [ "${#lista[@]}" = 0 ]; then nota "Todavía no tienes ninguno. Crea el primero con la opción N."; fi
+    ancho=24
+    for p in "${lista[@]}"; do if [ $((${#p} + 2)) -gt "$ancho" ]; then ancho=$((${#p} + 2)); fi; done
     for i in "${!lista[@]}"; do
       p=${lista[$i]}
-      printf '     %s%-2s%s %-24s' "$CIAN" $((i + 1)) "$NORMAL" "$p"
-      if encendido "$p"; then printf '%sencendido%s   %shttp://localhost:%s%s\n' "$VERDE" "$NORMAL" "$GRIS" "$(puerto_actual "$p")" "$NORMAL"
-      else printf '%sapagado%s\n' "$GRIS" "$NORMAL"; fi
+      printf '     %s%-2s%s %s%-*s%s' "$CIAN" $((i + 1)) "$NORMAL" "$NEGRITA" "$ancho" "$p" "$NORMAL"
+      if encendido "$p"; then printf '%sencendido%s   http://localhost:%s\n' "$VERDE" "$NORMAL" "$(puerto_actual "$p")"
+      else echo apagado; fi
     done
     echo
     opcion N "Nuevo proyecto" "Vacío, a partir de un repositorio o de una carpeta tuya"
