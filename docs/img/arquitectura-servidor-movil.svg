@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 954" width="360" height="954" role="img" aria-labelledby="t d">
+<title id="t">Plan 2: server version (in development)</title>
+<desc id="d">Planned design, not available yet. Your devices connect over Tailscale to a Linux VM on a Proxmox node. The VM runs one instance per project, each with its own firewall, volumes and sessions. They all use a shared local model through internal networks with no internet access, one per instance. A separate downloader is the only thing that reaches Hugging Face.</desc>
+<style>
+svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#c62a12}
+@media (prefers-color-scheme:dark){svg{--paper:#0a0a0a;--ink:#f2f0eb;--mute:#aeaba3;--box:#171716;--r:#ff4a2e}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;fill:var(--ink)}
+.D{font-family:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:900}
+.h1{font-size:24px}.h2{font-size:20px}.h3{font-size:15px}
+.s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}.w{fill:#ffffff}.n{fill:#0a0a0a}
+.k{font-size:11px;letter-spacing:1.5px;font-weight:700}
+.c{text-anchor:middle}.e{text-anchor:end}
+.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:#c62a12}.yel{fill:#ffd400}
+.box{fill:var(--box);stroke:var(--ink);stroke-width:3}.zd{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:10 6}
+.f{fill:none;stroke:var(--ink);stroke-width:3}.x{fill:none;stroke:var(--r);stroke-width:4}.dash{stroke-dasharray:8 6}
+</style>
+<defs>
+<marker id="p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker>
+</defs>
+
+<rect class="paper" width="360" height="954"/>
+<rect class="ink" x="16" y="16" width="44" height="44"/>
+<text class="D h2 inv c" x="38" y="46">02</text>
+<text class="D h1" x="72" y="47">SERVER</text>
+<rect class="ink" x="16" y="74" width="328" height="4"/>
+<rect class="yel" x="202" y="27" width="131" height="22"/>
+<text class="k n" x="212" y="42">IN DEVELOPMENT</text>
+
+<!-- Internet -->
+<text class="k" x="16" y="102">INTERNET</text>
+<rect class="ink" x="22" y="118" width="322" height="54"/>
+<rect class="box" x="16" y="112" width="322" height="54"/>
+<text x="28" y="134">each instance: its allowlist</text>
+<text x="28" y="152">downloader: Hugging Face only</text>
+
+<!-- Nodo -->
+<text class="k" x="16" y="204">PROXMOX NODE · LINUX VM</text>
+<rect class="ink" x="22" y="238" width="322" height="142"/>
+<rect class="box" x="16" y="232" width="322" height="142"/>
+<rect class="red" x="16" y="232" width="322" height="26"/>
+<text class="k w" x="28" y="249">FIREWALL</text>
+<text class="w e" x="326" y="249">one per instance</text>
+<path class="f" d="M280,232 V176" marker-end="url(#p)"/>
+<text x="28" y="282">ia-work · ia-personal · ia-&lt;project></text>
+<text class="s" x="28" y="304">Claude Code · OpenCode</text>
+<text class="s" x="28" y="322">■ own volumes, sessions and limits</text>
+<text class="s" x="28" y="340">■ one per project</text>
+<text class="s" x="28" y="358">■ with a single command</text>
+<path class="f dash" d="M100,380 V416" marker-end="url(#p)"/>
+<text class="s" x="114" y="402">internal network, no internet</text>
+<rect class="ink" x="22" y="428" width="322" height="128"/>
+<rect class="box" x="16" y="422" width="322" height="128"/>
+<text class="D h3" x="28" y="446">SHARED MODEL</text>
+<rect class="ink" x="248" y="430" width="75" height="22"/>
+<text class="k inv" x="258" y="445">OFFLINE</text>
+<text x="28" y="468">llama.cpp · node's GPU</text>
+<text class="s" x="28" y="490">■ reads the model read-only</text>
+<text class="s" x="28" y="508">■ one internal net per instance:</text>
+<text class="s" x="42" y="526">they can't see each other</text>
+<path class="f" d="M100,592 V562" marker-end="url(#p)"/>
+<rect class="ink" x="22" y="598" width="322" height="92"/>
+<rect class="box" x="16" y="592" width="322" height="92"/>
+<text class="D h3" x="28" y="616">DOWNLOADER</text>
+<rect class="yel" x="196" y="600" width="123" height="22"/>
+<text class="k n" x="206" y="615">WITH INTERNET</text>
+<text x="28" y="638">when switching models</text>
+<text class="s" x="28" y="656">■ Hugging Face only</text>
+<text class="s" x="28" y="674">■ writes to the volume</text>
+
+<!-- Dispositivos -->
+<text class="k" x="16" y="722">YOUR DEVICES</text>
+<rect class="ink" x="22" y="738" width="322" height="74"/>
+<rect class="box" x="16" y="732" width="322" height="74"/>
+<text x="28" y="754">laptop · PC: SSH</text>
+<text x="28" y="772">phone: browser</text>
+<text class="s" x="28" y="794">over Tailscale, with no open ports</text>
+<text class="k" x="16" y="836">KEEP IN MIND</text>
+<text class="s" x="16" y="856">■ you maintain the server: backups and</text>
+<text class="s" x="30" y="874">updates</text>
+<text class="s" x="16" y="892">■ remote access adds attack surface</text>
+<text class="s" x="16" y="920">Planned design: not released yet.</text>
+<text class="s" x="16" y="938">With no GPU, it can use your PC's.</text>
+</svg>

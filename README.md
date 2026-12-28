@@ -7,20 +7,13 @@ AI on Windows without giving it access to the rest of your computer: **Claude Co
 
 **[→ Install it](INSTALL.md)** · [Download](https://github.com/abarriuso/bulkhead/releases/latest) · [User manual](MANUAL.md) · [Working with agents](AGENTS-GUIDE.md) · [What it protects](#what-it-protects-and-what-it-doesnt) · [Limitations](#limitations)
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/img/menu-projects.png" alt="The launcher, in Spanish: a list of projects, which ones are running and at what address, and the options to create, delete, update or shut down"><br><b>Your projects</b>: one container each, with its own ports</td>
-    <td width="50%" valign="top"><img src="docs/img/menu-project.png" alt="The menu of a project, in Spanish: Claude Code, autonomous Claude Code, OpenCode with a local model, terminal, VS Code, files, backups, activity and internet access"><br><b>Inside a project</b>: your agents, your files, backups, and what each session did</td>
-  </tr>
-</table>
+<img src="docs/img/menu-projects.png" width="720" alt="The launcher, in Spanish: a list of projects, which ones are running and at what address, and the options to create, delete, update or shut down"><br><b>Your projects</b>: one container each, with its own ports
 
-<sub>The launcher's menus (in Spanish), with three example projects in Docker. The Linux version is shown; on Windows they're the same.</sub>
+<img src="docs/img/menu-project.png" width="720" alt="The menu of a project, in Spanish: Claude Code, autonomous Claude Code, OpenCode with a local model, terminal, VS Code, files, backups, activity and internet access"><br><b>Inside a project</b>: your agents, your files, backups, and what each session did
+
+<sub>The launcher's menus (in Spanish), with three example projects. The Linux version is shown; on Windows they're the same.</sub>
 
 ## Versions
-
-<table>
-<tr>
-<td width="50%" valign="top">
 
 ### Desktop
 
@@ -46,9 +39,6 @@ To use it on your own PC.
 - Windows has an installer; Linux has `iniciar.sh`, the same menu in the terminal. macOS is untested
 - The local model server and Open WebUI are outside the firewall
 
-</td>
-<td width="50%" valign="top">
-
 ### Server
 
 **In development** · Linux VM, for example on Proxmox
@@ -68,10 +58,6 @@ To free up your PC and work from any device.
 - Updates and backups are up to you
 - Remote access adds attack surface
 
-</td>
-</tr>
-</table>
-
 ## Get started
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
@@ -84,7 +70,10 @@ Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
 ## What leaves your computer
 
-![What leaves your computer in each mode. Connected: your code goes to Anthropic, better not use it with sensitive data. Local model: your prompts stay on your computer, but the agent can still upload data to GitHub; with care. Offline, in development: nothing goes over the network; the safest option.](docs/img/datos.svg)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/img/datos-movil.svg">
+  <img src="docs/img/datos.svg" alt="What leaves your computer in each mode. Connected: your code goes to Anthropic, better not use it with sensitive data. Local model: your prompts stay on your computer, but the agent can still go online; with care. Offline: nothing goes over the network; the safest option.">
+</picture>
 
 | Mode | Status | What leaves your computer | Sensitive data |
 |---|---|---|---|
@@ -97,14 +86,20 @@ Step-by-step guide, no commands: [INSTALL.md](INSTALL.md).
 
 ## Architecture
 
-![Plan of the desktop version. On a Windows PC, Docker Desktop runs one container per project with Claude Code and OpenCode. The agents only go out through a proxy that lets through Anthropic, npm, PyPI, GitHub and VS Code; everything else is blocked. LM Studio, llama.cpp and Open WebUI are outside the firewall.](docs/img/arquitectura-escritorio.svg)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/img/arquitectura-escritorio-movil.svg">
+  <img src="docs/img/arquitectura-escritorio.svg" alt="Plan of the desktop version. On a Windows PC, Docker Desktop runs one container per project with Claude Code and OpenCode. The agents only go out through a proxy that lets through Anthropic and VS Code and, with the normal network, npm, PyPI and GitHub; everything else is blocked. LM Studio, llama.cpp and Open WebUI are outside the firewall.">
+</picture>
 
 - The agents run in the project's container, as an unprivileged user. They can't see the Windows drive or the other projects.
 - The agents have no DNS and no direct way out: everything goes through a proxy, running as another user, that filters by domain and checks the name of every encrypted connection.
 - The firewall is applied before anything starts. If it isn't applied, or it doesn't block the test connections, the container doesn't start.
 - The full list of allowed destinations is in [scripts/firewall.sh](scripts/firewall.sh). Add more with `FIREWALL_ALLOW` in `.env`.
 
-![Planned design of the server version, in development. Your devices reach a Linux VM on Proxmox over Tailscale. Each project is an instance with its own firewall. They all use a shared local model through internal networks with no internet access. Only a separate downloader goes out to Hugging Face.](docs/img/arquitectura-servidor.svg)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/img/arquitectura-servidor-movil.svg">
+  <img src="docs/img/arquitectura-servidor.svg" alt="Planned design of the server version, in development. Your devices reach a Linux VM on Proxmox over Tailscale. Each project is an instance with its own firewall. They all use a shared local model through internal networks with no internet access. Only a separate downloader goes out to Hugging Face.">
+</picture>
 
 Planned design for the server version. It isn't released yet.
 

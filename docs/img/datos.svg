@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 572" width="960" height="572" role="img" aria-labelledby="t d">
 <title id="t">Plan 3: what leaves your computer in each mode</title>
-<desc id="d">Connected (available): Claude Code sends your code and your prompts to Anthropic; with sensitive data, better not. Local model (available): OpenCode or Open WebUI use a model on your GPU, but the project's container can still upload data to GitHub and npm; with sensitive data, with care. Offline (in development): nothing crosses your computer's boundary; it is the safest option, though it protects the network, not the whole computer.</desc>
+<desc id="d">Connected (available): Claude Code sends your code and your prompts to Anthropic, and GitHub and npm are only reachable if you allow them; with sensitive data, better not. Local model (available): OpenCode or Open WebUI use a model on your GPU, but the project's container can still reach Anthropic, and GitHub and npm if you allow them; with sensitive data, with care. Offline (available): nothing crosses your computer's boundary; it is the safest option, though it doesn't protect the whole computer.</desc>
 <style>
-svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#e8341c}
+svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#c62a12}
 @media (prefers-color-scheme:dark){svg{--paper:#0a0a0a;--ink:#f2f0eb;--mute:#aeaba3;--box:#171716;--r:#ff4a2e}}
 text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;fill:var(--ink)}
 .D{font-family:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:900}
 .h1{font-size:34px}.h2{font-size:20px}.h3{font-size:15px}.hv{font-size:22px}
-.s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}.k0{fill:#0a0a0a}
+.s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}
 .k{font-size:11px;letter-spacing:1.5px;font-weight:700}
 .c{text-anchor:middle}.e{text-anchor:end}
-.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:var(--r)}.yel{fill:#ffd400}
+.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:#c62a12}
 .box{fill:var(--box);stroke:var(--ink);stroke-width:3}.zd{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:10 6}
 .f{fill:none;stroke:var(--ink);stroke-width:3}.x{fill:none;stroke:var(--r);stroke-width:4}.dash{stroke-dasharray:8 6}
 </style>
@@ -37,7 +37,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="box" x="24" y="206" width="282" height="76"/>
 <text class="D h3" x="36" y="230">ANTHROPIC</text>
 <text class="s" x="36" y="252">gets your code and prompts</text>
-<text class="s" x="36" y="270">GitHub · npm: what the agent uploads</text>
+<text class="s" x="36" y="270">GitHub · npm: only if you allow them</text>
 <rect class="red" x="24" y="294" width="288" height="6"/>
 <text class="k r" x="24" y="320">COMPUTER BOUNDARY</text>
 <path class="f" d="M240,336 V292" marker-end="url(#p)"/>
@@ -58,8 +58,8 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <text class="k" x="336" y="196">INTERNET</text>
 <rect class="ink" x="342" y="212" width="282" height="76"/>
 <rect class="box" x="336" y="206" width="282" height="76"/>
-<text class="D h3" x="348" y="230">GITHUB · NPM</text>
-<text class="s" x="348" y="252">still allowed</text>
+<text class="D h3" x="348" y="230">ANTHROPIC</text>
+<text class="s" x="348" y="252">GitHub · npm: only if you allow them</text>
 <text class="s" x="348" y="270">llama.cpp downloads models</text>
 <rect class="red" x="336" y="294" width="288" height="6"/>
 <text class="k r" x="336" y="320">COMPUTER BOUNDARY</text>
@@ -76,12 +76,12 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="ink" x="336" y="474" width="288" height="3"/>
 <text class="k" x="336" y="498">SENSITIVE DATA</text>
 <text class="D hv" x="336" y="528">WITH CARE</text>
-<text class="s" x="336" y="552">The agent can still push to GitHub.</text>
+<text class="s" x="336" y="552">The agent can still go online.</text>
 
 <!-- Sin internet -->
 <text class="D h2" x="648" y="134">OFFLINE</text>
-<rect class="yel" x="648" y="146" width="126" height="22"/>
-<text class="k k0" x="658" y="161">IN DEVELOPMENT</text>
+<rect class="ink" x="648" y="146" width="104" height="22"/>
+<text class="k inv" x="658" y="161">AVAILABLE</text>
 <text class="k" x="648" y="196">INTERNET</text>
 <rect class="zd" x="648" y="206" width="282" height="76"/>
 <text class="D h3 s" x="660" y="230">NO CONNECTION</text>
@@ -104,5 +104,5 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect class="ink" x="648" y="474" width="288" height="3"/>
 <text class="k" x="648" y="498">SENSITIVE DATA</text>
 <text class="D hv" x="648" y="528">THE SAFEST</text>
-<text class="s" x="648" y="552">Protects the network, not the whole computer.</text>
+<text class="s" x="648" y="552">It doesn't protect the whole computer.</text>
 </svg>

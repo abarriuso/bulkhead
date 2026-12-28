@@ -1034,7 +1034,7 @@ function MenuProyectos {
         Opcion "N" "Nuevo proyecto"       "Vacío, de un repositorio o con una carpeta tuya"
         Opcion "B" "Borrar un proyecto"   "Avisa si hay cambios sin subir a GitHub"
         if (Usa "chat") { Opcion "W" "Open WebUI" "Chat con tu modelo local en el navegador" }
-        Opcion "R" "Qué uso y requisitos" "Cambia lo que usas y mira qué falta por instalar"
+        Opcion "R" "Qué uso y requisitos" "Cambia lo que usas y mira qué falta"
         Opcion "A" "Actualizar"           "Últimas versiones de Claude Code y OpenCode"
         Opcion "P" "Apagar todo"          "Apaga todos los proyectos. No se pierde nada"
         Opcion "0" "Salir"                "Los proyectos encendidos siguen funcionando"
