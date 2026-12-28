@@ -20,7 +20,8 @@ local_models() { curl -sf --max-time 3 "$LOCAL_URL/v1/models" | jq -r '.data[].i
 
 server_hint() {
   case "$LOCAL_URL" in
-    *llamacpp*) echo "  → llama.cpp puede estar descargando el modelo. En Windows: docker compose logs -f llamacpp" ;;
+    *llamacpp*) echo "  → llama.cpp puede estar descargando el modelo. En Windows:"
+                echo "    docker compose logs -f llamacpp" ;;
     *)          echo "  → LM Studio: Developer → Start Server (puerto 1234)" ;;
   esac
 }
@@ -28,7 +29,8 @@ server_hint() {
 # LOCAL_URL=off: solo Claude. El cortafuegos no abre ningún puerto del PC.
 local_desactivado() {
   [ "$LOCAL_URL" = off ] || return 1
-  echo "La IA local está desactivada: este equipo solo usa Claude y los proyectos no llegan a tu PC."
+  echo "La IA local está desactivada: este equipo solo usa Claude y los proyectos"
+  echo "no llegan a tu PC."
   echo "  → Para activarla: en iniciar.cmd, opción R, luego E, y marca «IA local»."
 }
 
@@ -78,7 +80,8 @@ gh_user() { gh config get -h github.com user 2>/dev/null || true; }
 need_internet() {
   [ "${FIREWALL_RED:-normal}" = cerrada ] || return 0
   echo "Este proyecto está sin conexión: Claude necesita llegar a Anthropic."
-  echo "  → En el menú del proyecto, opción I (Internet), elige Estricta. O usa OpenCode con tu modelo local."
+  echo "  → En el menú del proyecto, opción I (Internet), elige Estricta."
+  echo "    O usa OpenCode con tu modelo local."
   exit 1
 }
 
@@ -90,9 +93,10 @@ claude_suscripcion() {
 claude_autonomo() {
   need_internet
   if [ "${FIREWALL:-on}" = "off" ]; then
-    echo "El modo autónomo no está disponible con el cortafuegos desactivado (FIREWALL=off):"
+    echo "El modo autónomo no está disponible sin cortafuegos (FIREWALL=off):"
     echo "Claude podría enviar tus archivos a cualquier sitio sin preguntarte."
-    echo "  → Quita FIREWALL=off del archivo .env y vuelve a abrir el proyecto, o usa la opción 1."
+    echo "  → Quita FIREWALL=off del archivo .env y vuelve a abrir el proyecto, o usa la"
+    echo "    opción 1."
     [ -t 0 ] && read -rp "Pulsa Enter para cerrar " _
     exit 1
   fi
@@ -140,8 +144,9 @@ github() {
   gh auth setup-git
   echo
   echo "Conectado a GitHub como $(gh_user)."
-  echo "Consejo: protege la rama principal de tus repositorios en GitHub (Settings → Rules →"
-  echo "Rulesets: bloquear «force push» y el borrado) para que ningún agente pueda reescribirla."
+  echo "Consejo: protege la rama principal de tus repositorios en GitHub (Settings →"
+  echo "Rules → Rulesets: bloquear «force push» y el borrado) para que ningún agente"
+  echo "pueda reescribirla."
 }
 
 # Solo con un token limitado a los repositorios del proyecto: los agentes pueden usar
@@ -157,10 +162,12 @@ github_token() {
   echo "  2. Ponle un nombre y una caducidad (por ejemplo, 90 días)."
   echo "  3. En «Repository access» elige «Only select repositories» y marca el"
   echo "     repositorio de este proyecto."
-  echo "  4. En «Repository permissions» da «Read and write» a «Contents» y a «Pull requests»."
+  echo "  4. En «Repository permissions» da «Read and write» a «Contents» y a"
+  echo "     «Pull requests»."
   echo "  5. Pulsa «Generate token», cópialo y pégalo aquí (no se verá al pegarlo)."
   echo
-  echo "  Con este token no se pueden crear repositorios: créalo antes en github.com y elígelo."
+  echo "  Con este token no se pueden crear repositorios: créalo antes en github.com"
+  echo "  y elígelo."
   echo
   read -rsp "  Token: " token
   echo
@@ -227,7 +234,7 @@ Uso: ia [comando] [argumentos para la herramienta]
 
   ia               menú
   ia claude        Claude Code con tu cuenta de Claude
-  ia auto          Claude Code autónomo (no pide permiso; solo con proyectos de confianza)
+  ia auto          Claude Code autónomo (no pide permiso; proyectos de confianza)
   ia local         OpenCode con el modelo local (LM Studio o llama.cpp)
   ia claude-api    Claude Code con ANTHROPIC_API_KEY
   ia modelos       lista los modelos locales
@@ -246,7 +253,9 @@ if [ -z "$opcion" ]; then
   cat <<EOF
 
   Proyecto: ${PROYECTO:-general}
-  Modelo local: $(estado_local)  ·  API Anthropic: $api  ·  GitHub: ${gh:-sin conectar}
+  Modelo local: $(estado_local)
+  API Anthropic: $api
+  GitHub: ${gh:-sin conectar}
 
   TRABAJAR CON IA
     1) Claude Code             con tu cuenta de Claude
