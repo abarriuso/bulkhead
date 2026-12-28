@@ -72,7 +72,7 @@ The main screen of `iniciar.cmd`:
      N  Nuevo proyecto          Vacío, de un repositorio o con una carpeta tuya
      B  Borrar un proyecto      Avisa si hay cambios sin subir a GitHub
      W  Open WebUI              Chat con tu modelo local en el navegador
-     R  Qué uso y requisitos    Cambia lo que usas y mira qué falta por instalar
+     R  Qué uso y requisitos    Cambia lo que usas y mira qué falta
      A  Actualizar              Últimas versiones de Claude Code y OpenCode
      P  Apagar todo             Apaga todos los proyectos. No se pierde nada
      0  Salir                   Los proyectos encendidos siguen funcionando

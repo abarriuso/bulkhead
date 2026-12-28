@@ -220,8 +220,7 @@ elegir_usos() {
   while true; do
     banner
     seccion "¿QUÉ VAS A USAR?"
-    nota "Marca solo lo que necesites: cuanto menos actives, menos hay que instalar"
-    nota "y menos puertas tiene el entorno. Puedes cambiarlo cuando quieras."
+    nota "Marca solo lo que necesites: cuanto menos actives, menos hay que instalar y menos puertas tiene el entorno. Puedes cambiarlo cuando quieras."
     echo
     for i in "${!CLAVES[@]}"; do
       k=${CLAVES[$i]}
@@ -707,19 +706,14 @@ elegir_carpeta() {
   echo
   if [ "$modo" = lectura ]; then
     ok "Solo lectura: el agente no puede cambiar ni borrar nada de esa carpeta"
-    nota "Dentro del proyecto la verá en /entrada. Lo que haga lo guarda en el proyecto,"
-    nota "dentro de Docker; tus archivos quedan intactos."
-    nota "Ojo: lo que lea sí lo puede enviar a Anthropic al trabajar con Claude. No"
-    nota "compartas una carpeta con datos que no deban salir de tu equipo."
+    nota "Dentro del proyecto la verá en /entrada. Lo que haga lo guarda en el proyecto, dentro de Docker; tus archivos quedan intactos."
+    nota "Ojo: lo que lea sí lo puede enviar a Anthropic al trabajar con Claude. No compartas una carpeta con datos que no deban salir de tu equipo."
   else
     aviso "Una carpeta compartida aísla menos que guardarlo todo dentro de Docker"
-    nota "El agente puede leer, cambiar y borrar todo lo que haya en ella, y lo que deje"
-    nota "llega a tu equipo. Para que siga siendo seguro:"
+    nota "El agente puede leer, cambiar y borrar todo lo que haya en ella, y lo que deje llega a tu equipo. Para que siga siendo seguro:"
     nota "  - Usa una carpeta nueva y vacía, solo para este proyecto."
     nota "  - No ejecutes lo que cree el agente sin revisarlo (scripts, binarios, .desktop)."
-    nota "  - No uses el git ni el VS Code del equipo sobre ella: trabaja con la terminal"
-    nota "    y el VS Code del proyecto. Los ganchos de git y las tareas de VS Code se"
-    nota "    ejecutarían en tu equipo sin ninguna protección."
+    nota "  - No uses el git ni el VS Code del equipo sobre ella: trabaja con la terminal y el VS Code del proyecto. Los ganchos de git y las tareas de VS Code se ejecutarían en tu equipo sin ninguna protección."
     if [ "$(id -u)" != 1000 ]; then
       aviso "Tu usuario no es el 1000, que es el del agente: puede que no pueda escribir en ella."
     fi
@@ -839,8 +833,7 @@ menu_copias() {
     # Sin la cabecera grande: así las 15 copias caben en 30 líneas.
     clear 2>/dev/null || true
     printf '\n   %sCOPIAS DE SEGURIDAD DEL PROYECTO %s%s\n' "$NEGRITA" "$p" "$NORMAL"
-    nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas,"
-    nota "fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
+    nota "Se hace una antes de cada sesión, si hubo cambios. Se guardan las 15 últimas, fuera del alcance del agente: aunque lo borre todo, puedes volver atrás."
     nota "No incluyen node_modules ni .venv (se reinstalan con npm install o pip)."
     mapfile -t lista < <(copias "$p" listar | grep '|')
     echo
@@ -951,8 +944,7 @@ aplicar_ahora() {
   if [ "${#lista[@]}" = 0 ]; then return; fi
   echo
   aviso "Siguen con la configuración anterior: ${lista[*]}"
-  nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en"
-  nota "ellos; los archivos y las conversaciones se conservan."
+  nota "Para aplicar el cambio hay que reiniciarlos. Se cierra lo que tengas abierto en ellos; los archivos y las conversaciones se conservan."
   if [[ $(leer "¿Reiniciarlos ahora? (S/n)") == [nN]* ]]; then
     nota "Se aplicará cuando vuelvas a abrir cada proyecto."
     sleep 2
@@ -1228,8 +1220,7 @@ nuevo_proyecto() {
   local nombre url="" donde red_propia=""
   banner
   printf '\n   %sNUEVO PROYECTO%s\n' "$NEGRITA" "$NORMAL"
-  nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus"
-  nota "sesiones y su historial de git. Los agentes de un proyecto no ven los de otro."
+  nota "Cada proyecto tiene su propio contenedor: sus archivos, sus puertos, sus sesiones y su historial de git. Los agentes de un proyecto no ven los de otro."
   echo
   nota "Nombre corto en minúsculas, sin espacios ni tildes. Ejemplos: web, tienda, mi-app"
   nombre=$(leer "Nombre (Enter para cancelar):")
@@ -1241,8 +1232,7 @@ nuevo_proyecto() {
   fi
   if grep -qx "$nombre" < <(proyectos); then esperar_tecla "Ya existe un proyecto llamado '$nombre'" "Elige otro nombre."; return; fi
   echo
-  nota "¿Partes de un repositorio que ya existe? Pega su dirección"
-  nota "(por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
+  nota "¿Partes de un repositorio que ya existe? Pega su dirección (por ejemplo https://github.com/usuario/repo) o pulsa Enter para empezar de cero."
   url=$(leer "Repositorio:")
   url=${url// /}
   if [ -n "$url" ] && red_estricta; then
