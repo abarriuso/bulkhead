@@ -22,5 +22,7 @@ if [ -n "${GIT_USER_NAME:-}" ]; then git_config user.name "$GIT_USER_NAME"; fi
 if [ -n "${GIT_USER_EMAIL:-}" ]; then git_config user.email "$GIT_USER_EMAIL"; fi
 git_config init.defaultBranch main
 git_config core.autocrlf input
+# Con una carpeta de Windows compartida, /workspace no es de node y git la rechazaría.
+git_config --replace-all safe.directory /workspace
 
 exec setpriv --reuid=node --regid=node --init-groups -- "$@"

@@ -5,7 +5,7 @@
   "allowedMcpServers": [],
   "env": {
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0"
   },
   "permissions": {
     "deny": [

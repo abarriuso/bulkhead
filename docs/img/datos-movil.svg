@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 1246" width="360" height="1246" role="img" aria-labelledby="t d">
+<title id="t">Plan 3: what leaves your computer in each mode</title>
+<desc id="d">Connected (available): Claude Code sends your code and your prompts to Anthropic, and GitHub and npm are only reachable if you allow them; with sensitive data, better not. Local model (available): OpenCode or Open WebUI use a model on your GPU, but the project's container can still reach Anthropic, and GitHub and npm if you allow them; with sensitive data, with care. Offline (available): nothing crosses your computer's boundary; it is the safest option, though it doesn't protect the whole computer.</desc>
+<style>
+svg{--paper:#f2f0eb;--ink:#0a0a0a;--mute:#55534e;--box:#ffffff;--r:#c62a12}
+@media (prefers-color-scheme:dark){svg{--paper:#0a0a0a;--ink:#f2f0eb;--mute:#aeaba3;--box:#171716;--r:#ff4a2e}}
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;fill:var(--ink)}
+.D{font-family:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:900}
+.h1{font-size:24px}.h2{font-size:20px}.h3{font-size:15px}
+.s{fill:var(--mute)}.r{fill:var(--r)}.inv{fill:var(--paper)}.w{fill:#ffffff}.n{fill:#0a0a0a}
+.k{font-size:11px;letter-spacing:1.5px;font-weight:700}
+.c{text-anchor:middle}.e{text-anchor:end}
+.paper{fill:var(--paper)}.ink{fill:var(--ink)}.red{fill:#c62a12}.yel{fill:#ffd400}
+.box{fill:var(--box);stroke:var(--ink);stroke-width:3}.zd{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:10 6}
+.f{fill:none;stroke:var(--ink);stroke-width:3}.x{fill:none;stroke:var(--r);stroke-width:4}.dash{stroke-dasharray:8 6}
+</style>
+<defs>
+<marker id="p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker>
+</defs>
+
+<rect class="paper" width="360" height="1246"/>
+<rect class="ink" x="16" y="16" width="44" height="44"/>
+<text class="D h2 inv c" x="38" y="46">03</text>
+<text class="D h1" x="72" y="35">WHAT LEAVES</text>
+<text class="D h1" x="72" y="60">YOUR COMPUTER</text>
+<rect class="ink" x="16" y="74" width="328" height="4"/>
+
+<!-- Connected -->
+<text class="D h2" x="16" y="114">CONNECTED</text>
+<rect class="ink" x="240" y="96" width="91" height="22"/>
+<text class="k inv" x="250" y="111">AVAILABLE</text>
+<text class="k" x="16" y="144">INTERNET</text>
+<rect class="ink" x="22" y="160" width="322" height="76"/>
+<rect class="box" x="16" y="154" width="322" height="76"/>
+<text class="D h3" x="28" y="178">ANTHROPIC</text>
+<text class="s" x="28" y="200">gets your code and prompts</text>
+<text class="s" x="28" y="218">GitHub · npm: only if you allow them</text>
+<rect class="red" x="16" y="244" width="328" height="6"/>
+<text class="k r" x="16" y="270">COMPUTER BOUNDARY</text>
+<path class="f" d="M280,284 V242" marker-end="url(#p)"/>
+<rect class="ink" x="22" y="290" width="322" height="40"/>
+<rect class="box" x="16" y="284" width="322" height="40"/>
+<text class="D h3" x="28" y="310">AGENT</text>
+<text class="s e" x="326" y="310">Claude Code</text>
+<text class="k" x="16" y="356">SENSITIVE DATA</text>
+<text class="D h2 r" x="16" y="382">BETTER NOT</text>
+<text class="s" x="16" y="404">Your code goes to Anthropic.</text>
+<rect class="ink" x="16" y="422" width="328" height="3"/>
+
+<!-- Local model -->
+<text class="D h2" x="16" y="462">LOCAL MODEL</text>
+<rect class="ink" x="240" y="444" width="91" height="22"/>
+<text class="k inv" x="250" y="459">AVAILABLE</text>
+<text class="k" x="16" y="492">INTERNET</text>
+<rect class="ink" x="22" y="508" width="322" height="76"/>
+<rect class="box" x="16" y="502" width="322" height="76"/>
+<text class="D h3" x="28" y="526">ANTHROPIC</text>
+<text class="s" x="28" y="548">GitHub · npm: only if you allow them</text>
+<text class="s" x="28" y="566">llama.cpp downloads models</text>
+<rect class="red" x="16" y="592" width="328" height="6"/>
+<text class="k r" x="16" y="618">COMPUTER BOUNDARY</text>
+<path class="f dash" d="M280,632 V590" marker-end="url(#p)"/>
+<rect class="ink" x="22" y="638" width="322" height="40"/>
+<rect class="box" x="16" y="632" width="322" height="40"/>
+<text class="D h3" x="28" y="658">OPENCODE</text>
+<text class="s e" x="326" y="658">or Open WebUI</text>
+<path class="f" d="M280,672 V696"/>
+<rect class="ink" x="22" y="702" width="322" height="40"/>
+<rect class="box" x="16" y="696" width="322" height="40"/>
+<text class="D h3" x="28" y="722">LOCAL MODEL</text>
+<text class="s e" x="326" y="722">on your GPU</text>
+<text class="k" x="16" y="768">SENSITIVE DATA</text>
+<text class="D h2" x="16" y="794">WITH CARE</text>
+<text class="s" x="16" y="816">The agent can still go online.</text>
+<rect class="ink" x="16" y="834" width="328" height="3"/>
+
+<!-- Offline -->
+<text class="D h2" x="16" y="874">OFFLINE</text>
+<rect class="ink" x="240" y="856" width="91" height="22"/>
+<text class="k inv" x="250" y="871">AVAILABLE</text>
+<text class="k" x="16" y="904">INTERNET</text>
+<rect class="zd" x="16" y="914" width="328" height="76"/>
+<text class="D h3 s" x="28" y="938">NO CONNECTION</text>
+<text class="s" x="28" y="960">neither agent nor model</text>
+<text class="s" x="28" y="978">goes online</text>
+<rect class="red" x="16" y="1004" width="328" height="6"/>
+<text class="k r" x="16" y="1030">COMPUTER BOUNDARY</text>
+<path class="f" d="M280,1044 V1020"/>
+<path class="x" d="M272,999 L288,1015 M288,999 L272,1015"/>
+<rect class="ink" x="22" y="1050" width="322" height="40"/>
+<rect class="box" x="16" y="1044" width="322" height="40"/>
+<text class="D h3" x="28" y="1070">AGENT</text>
+<text class="s e" x="326" y="1070">OpenCode</text>
+<path class="f" d="M280,1084 V1108"/>
+<rect class="ink" x="22" y="1114" width="322" height="40"/>
+<rect class="box" x="16" y="1108" width="322" height="40"/>
+<text class="D h3" x="28" y="1134">LOCAL MODEL</text>
+<text class="s e" x="326" y="1134">on your GPU</text>
+<text class="k" x="16" y="1180">SENSITIVE DATA</text>
+<text class="D h2" x="16" y="1206">THE SAFEST</text>
+<text class="s" x="16" y="1228">It doesn't protect the whole computer.</text>
+</svg>
