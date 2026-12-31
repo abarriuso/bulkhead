@@ -72,11 +72,12 @@ restaurar() {
   local n="${1:-}" f tmp="$DIR/.restaurar"
   if ! [[ $n =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}_[a-z-]+$ ]]; then echo "nombre de copia no válido"; exit 1; fi
   f="$DIR/$n.tar.gz"
+  # Acabe como acabe: si falta espacio, este temporal es lo primero que sobra.
+  trap 'rm -f "$DIR/.restaurar"' EXIT
   if [ ! -f "$f" ]; then echo "no existe la copia $n"; exit 1; fi
   # Se aparta antes: la copia del estado actual podría hacer que se borre por antigua.
   # Y se comprueba que se lee entera: después se borra lo que hay.
   if ! cp "$f" "$tmp" || ! tar -tzf "$tmp" >/dev/null 2>&1; then
-    rm -f "$tmp"
     echo "la copia $n está dañada o no hay espacio: no se ha cambiado nada"
     exit 1
   fi
@@ -89,7 +90,6 @@ restaurar() {
     echo "la restauración no ha terminado (¿falta espacio?). El estado anterior está en la copia «antes-de-restaurar»"
     exit 1
   fi
-  rm -f "$tmp"
   echo "proyecto restaurado a la copia $n"
 }
 

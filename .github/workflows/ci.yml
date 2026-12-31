@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias pruebas/pantallas.sh
+        run: shellcheck -s bash iniciar.sh scripts/ia scripts/entrypoint.sh scripts/firewall.sh scripts/copias pruebas/pantallas.sh pruebas/copias.sh
       - name: hadolint
         run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold error - < Dockerfile
       - name: PSScriptAnalyzer
@@ -44,6 +44,10 @@ jobs:
           test -n "$d" && test "$d" = "$p" && test "$d" = "$c" && test "$d" = "$s"
       - name: Las pantallas de iniciar.sh caben en 80 columnas y 30 líneas
         run: pruebas/pantallas.sh
+      - name: Los scripts que buscan secretos y muestran la actividad
+        run: python3 pruebas/scripts.py
+      - name: Las copias se crean y se restauran bien
+        run: sudo pruebas/copias.sh
       - name: Políticas de los agentes en JSON válido
         run: |
           jq empty plantillas/politica-claude.json
