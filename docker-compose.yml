@@ -11,7 +11,7 @@ name: bulkhead
 
 services:
   workspace:
-    image: ${IMAGEN:-ghcr.io/abarriuso/bulkhead:9}
+    image: ${IMAGEN:-ghcr.io/abarriuso/bulkhead:10}
     build: .
     restart: unless-stopped
     # Solo estas variables de .env entran al contenedor. ANTHROPIC_API_KEY no: llega

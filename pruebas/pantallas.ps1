@@ -11,7 +11,7 @@ foreach ($s in $ast.EndBlock.Statements) {
 
 $Largo = "un-proyecto-con-treinta-letras"
 $Usos = @("claude", "local", "chat", "vscode"); $Red = "normal"; $Servidor = "llamacpp"
-$Nueva = "99"; $VersionImagen = "9"; $Mensaje = ""
+$Nueva = "99"; $VersionImagen = "10"; $Mensaje = ""
 # Una carpeta vacía: ningún proyecto tiene red ni carpeta propias.
 $DirProyectos = Join-Path ([IO.Path]::GetTempPath()) "bulkhead-sin-proyectos"
 
