@@ -90,8 +90,14 @@ def cambios():
     try:
         with tarfile.open(os.path.join(COPIAS, nombre)) as t:
             for m in t:
+                nombre_m = os.path.normpath(m.name)
                 if m.isfile():
-                    antes[os.path.normpath(m.name)] = (m.size, int(m.mtime))
+                    antes[nombre_m] = (m.size, int(m.mtime))
+                elif m.islnk():
+                    # Enlace duro: tar solo guarda el contenido la primera vez que sale.
+                    original = antes.get(os.path.normpath(m.linkname))
+                    if original:
+                        antes[nombre_m] = original
     except (tarfile.TarError, OSError, EOFError):
         print("La última copia está dañada: no se puede comparar. Haz una nueva con la opción 9.")
         return
