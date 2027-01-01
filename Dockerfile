@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim
 
 # Versión de la imagen. iniciar.ps1 la compara con la suya y, si no coincide,
 # descarga o reconstruye la imagen. Súbela cuando cambie algo de esta imagen.
-LABEL bulkhead.version="9"
+LABEL bulkhead.version="10"
 LABEL org.opencontainers.image.source="https://github.com/abarriuso/bulkhead"
 
 RUN apt-get update \

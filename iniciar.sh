@@ -19,7 +19,7 @@ ENVF="$DIR/.env"
 # de cualquier carpeta compartida: un agente no puede cambiarla.
 DIR_PROYECTOS="$DIR/proyectos"
 # Debe coincidir con LABEL bulkhead.version del Dockerfile.
-VERSION_IMAGEN=9
+VERSION_IMAGEN=10
 PREFIJO=bulkhead
 NOMBRE_VALIDO='^[a-z][a-z0-9-]{0,29}$'
 IMAGEN_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.12.4

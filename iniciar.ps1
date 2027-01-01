@@ -13,7 +13,7 @@ $envPath = Join-Path $PSScriptRoot ".env"
 $DirProyectos = Join-Path $PSScriptRoot "proyectos"
 
 # Debe coincidir con LABEL bulkhead.version del Dockerfile.
-$VersionImagen = "9"
+$VersionImagen = "10"
 # Cada proyecto es el proyecto de Compose "bulkhead-<nombre>"; "general" es "bulkhead".
 $Prefijo = "bulkhead"
 $NombreValido = '^[a-z][a-z0-9-]{0,29}$'
